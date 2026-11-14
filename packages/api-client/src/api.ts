@@ -2,6 +2,7 @@
  * mental map. Grows per-role as each role migrates. */
 import { apiFetch, apiFetchBlob } from './client';
 import { apiFetchOffline } from './offlineSync';
+import { readThrough, cachePut, cacheGet, type CachedRead } from './readCache';
 import type {
   LoginResponse,
   MeResponse,
@@ -319,6 +320,31 @@ export const api = {
   getOrder(id: string): Promise<OrderDetail> {
     return apiFetch<OrderDetail>('GET', '/orders/' + id);
   },
+  /** Field screens: the work list, falling back to the last saved copy when the
+   *  network is unreachable (`savedAt` says how old it is). */
+  getOrdersCached(): Promise<CachedRead<{ orders: Order[] }>> {
+    return readThrough('orders', () => apiFetch<{ orders: Order[] }>('GET', '/orders'));
+  },
+  /** Field sheets: one order's detail, with the same saved-copy fallback, so
+   *  Verify and Deliver still open in a dead zone. */
+  getOrderCached(id: string): Promise<CachedRead<OrderDetail>> {
+    return readThrough('order:' + id, () => apiFetch<OrderDetail>('GET', '/orders/' + id));
+  },
+  /** Save order details fetched in the background, so a sheet opens offline even
+   *  for a parcel the agent never opened while they had signal. Skips an order
+   *  whose saved copy is already at the same status and stage. */
+  async prefetchOrders(orders: Order[]): Promise<void> {
+    for (const o of orders) {
+      const saved = cacheGet<OrderDetail>('order:' + o.id);
+      if (saved && saved.data.order?.status === o.status && saved.data.order?.stage === o.stage)
+        continue;
+      try {
+        cachePut('order:' + o.id, await apiFetch<OrderDetail>('GET', '/orders/' + o.id));
+      } catch {
+        return; // network gone or server unhappy: stop, the next poll tries again
+      }
+    }
+  },
   /**
    * This month's item spend grouped by product category, for the buyer
    * dashboard's Total-Spent popup. `amount` is a rupee string (the API converts
@@ -433,6 +459,12 @@ export const api = {
     reason?: string,
   ): Promise<{ message?: string; leg?: 'agent' | 'collection' }> {
     return apiFetch('POST', '/orders/' + id + '/agent-response', { accept, reason });
+  },
+  /** A plain one-step scan (pick up, collect from hub, out for delivery) that
+   *  survives no signal. Same guard as every queued scan: it asserts the stage the
+   *  agent was looking at, so a late replay cannot do a different step. */
+  scanOffline(id: string, fromStage: number): Promise<ScanResponse> {
+    return queuedScan(id, fromStage);
   },
   /** Proof-of-delivery scan, offline-capable: the agent is at a doorstep, which is
    *  exactly where signal dies. `coords` is the delivery fix (geofenced server-side). */

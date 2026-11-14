@@ -557,6 +557,77 @@ h6 {
   }
 }
 
+/* ── Refused saved work (AGT-03): stays until each item is dismissed ── */
+.refused-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.refused-intro {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.refused-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.refused-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+.refused-item__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.refused-item__code,
+.refused-item__meta,
+.refused-item__server {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.refused-item__why {
+  font-size: 13px;
+}
+.refused-item__cod {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+  font-size: 13px;
+  font-weight: 700;
+}
+.saved-copy-note {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
 /* ── No access (signed in, page not part of the role) ── */
 .no-access {
   min-height: 60vh;

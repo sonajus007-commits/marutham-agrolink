@@ -30,6 +30,8 @@ interface AgentOrdersState {
   stats: AgentStats | null;
   loading: boolean;
   error: string | null;
+  /** When the list on screen is a saved copy (no signal), when it was saved (ms). */
+  savedAt: number | null;
   reload: () => void;
 }
 
@@ -40,16 +42,31 @@ export function useAgentOrders(isVCO: boolean, canDeliver = false): AgentOrdersS
   const [stats, setStats] = useState<AgentStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const mounted = useRef(true);
 
   const load = useCallback(async () => {
     try {
-      const res = await api.getOrders();
+      // No signal → the last saved list, labelled with its age (AGT-02). An agent
+      // who cannot see the queue cannot open Verify or Deliver at all.
+      const res = await api.getOrdersCached();
       if (!mounted.current) return;
-      const q = groupOrders(res.orders || []);
+      const q = groupOrders(res.data.orders || []);
       setQueues(q);
       setStats(deriveAgentStats(q, isVCO, canDeliver));
+      setSavedAt(res.savedAt);
       setError(null);
+      // While live, save the detail of every parcel this person can act on, so its
+      // sheet opens later in a dead zone even if they never opened it here.
+      if (res.savedAt === null) {
+        void api.prefetchOrders([
+          ...q.toVerify,
+          ...q.toPickUp,
+          ...q.toCollect,
+          ...q.inTransit,
+          ...q.toDeliver,
+        ]);
+      }
     } catch (e) {
       if (!mounted.current) return;
       setError(e instanceof Error ? e.message : t('agent.err.orders', 'Failed to load orders'));
@@ -70,7 +87,7 @@ export function useAgentOrders(isVCO: boolean, canDeliver = false): AgentOrdersS
     };
   }, [load]);
 
-  return { queues, stats, loading, error, reload: load };
+  return { queues, stats, loading, error, savedAt, reload: load };
 }
 
 /**

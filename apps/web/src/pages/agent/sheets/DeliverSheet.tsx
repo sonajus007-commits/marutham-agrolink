@@ -18,6 +18,7 @@ import {
   type AddressObject,
 } from '@marutham/lib';
 import { useToast } from '../../../components/Toast';
+import { SavedCopyNote } from '../../../components/SavedCopyNote';
 import { PhotoCapture } from '../../../components/PhotoCapture';
 import { LiveOrderMap } from '../../../components/LiveOrderMap';
 import { useOrderTrack } from '../../../lib/useOrderTrack';
@@ -38,6 +39,8 @@ export function DeliverSheet({
   const toast = useToast();
   const [data, setData] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Set when the order shown is a saved copy (no signal). */
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   // The code the customer reads out, or a proof photo instead: every delivery proves
   // itself one way or the other (owner decision DEC-08). The server enforces this.
@@ -69,11 +72,15 @@ export function DeliverSheet({
     setFailReason('');
     setFailNote('');
     setFailBusy(false);
+    setSavedAt(null);
+    // No signal (AGT-02): the saved copy, prefetched while the queue loaded, so the
+    // agent can still confirm at a doorstep with no bars.
     api
-      .getOrder(orderId)
+      .getOrderCached(orderId)
       .then((res) => {
         if (!active) return;
-        setData(res);
+        setData(res.data);
+        setSavedAt(res.savedAt);
       })
       .catch(
         (e) =>
@@ -201,6 +208,7 @@ export function DeliverSheet({
         <Spinner />
       ) : (
         <>
+          {savedAt !== null ? <SavedCopyNote savedAt={savedAt} /> : null}
           {isCod ? (
             <div className="cod-bar">
               <div className="cod-bar__label">

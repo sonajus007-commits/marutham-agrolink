@@ -9,6 +9,8 @@ import {
   onSessionExpired,
   flushQueue,
   clearOfflineQueue,
+  claimReadCache,
+  clearReadCache,
   type User,
 } from '@marutham/api-client';
 import { enablePushForSession, disablePushForSession } from '../native/push';
@@ -43,6 +45,8 @@ async function claimOfflineQueue(user: User): Promise<void> {
   } catch {
     /* storage blocked — nothing parked can be trusted to an owner either */
   }
+  // Saved offline copies of orders follow the same owner rule.
+  claimReadCache(String(user.id));
   void flushQueue();
 }
 
@@ -135,6 +139,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout() {
         void disablePushForSession(); // drop this device's token before clearing the session
         clearSession();
+        // Saved order copies hold customer names, phones and addresses: a deliberate
+        // sign-out removes them. (Parked WRITES are kept for the same person's next
+        // sign-in, and wiped if someone else signs in.)
+        clearReadCache();
         setUser(null);
         // Return to the public home page at the origin root (the shop landing),
         // NOT the portal's /app/login. Sign-in starts at "/" (the login overlay)

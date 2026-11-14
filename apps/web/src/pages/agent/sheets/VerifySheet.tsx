@@ -8,9 +8,12 @@ import {
   type DeliveryHubCandidate,
   type VerifyItem,
   type PackingQuality,
+  readThrough,
+  type EligibleAgentsResponse,
 } from '@marutham/api-client';
 import type { Order, OrderItem } from '@marutham/lib';
 import { useToast } from '../../../components/Toast';
+import { SavedCopyNote } from '../../../components/SavedCopyNote';
 import { PhotoCapture } from '../../../components/PhotoCapture';
 import { useAuth } from '../../../auth/AuthContext';
 import { getCurrentPosition } from '../../../native/geolocation';
@@ -58,6 +61,8 @@ export function VerifySheet({
   });
   const [radiusKm, setRadiusKm] = useState(10);
   const [error, setError] = useState<string | null>(null);
+  /** Set when the order shown is a saved copy (no signal). */
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [route, setRoute] = useState('direct');
   const [agentId, setAgentId] = useState('');
   const [collectionAgentId, setCollectionAgentId] = useState('');
@@ -78,6 +83,7 @@ export function VerifySheet({
     let active = true;
     setOrder(null);
     setError(null);
+    setSavedAt(null);
     setRoute('direct');
     setAgentId('');
     setCollectionAgentId('');
@@ -99,18 +105,41 @@ export function VerifySheet({
     // instant (best-effort: a failure leaves an empty list, never blocks verify).
     // Distances are measured from where the VCO is standing (a quick fix, best-effort;
     // the server falls back to the farm pin), so agents nearest the parcel lead.
+    // No signal (AGT-02): each read falls back to its last saved copy. The order
+    // detail is prefetched for every parcel in the queue; the agent and hub lists
+    // are saved only once the sheet has been opened with signal, so offline they
+    // may be missing, and the VCO then verifies with "assign later".
     getCurrentPosition(5_000)
       .catch(() => null)
       .then((here) =>
         Promise.all([
-          api.getOrder(orderId),
-          api.getEligibleAgents(orderId, 'delivery', here),
-          api.getEligibleAgents(orderId, 'collection', here).catch(() => null),
-          api.getDeliveryHubs(orderId).catch(() => null),
+          api.getOrderCached(orderId),
+          readThrough('elig:' + orderId + ':delivery', () =>
+            api.getEligibleAgents(orderId, 'delivery', here),
+          ).catch((e) => ({ failed: e as unknown })),
+          readThrough('elig:' + orderId + ':collection', () =>
+            api.getEligibleAgents(orderId, 'collection', here),
+          )
+            .then((r) => r.data)
+            .catch(() => null),
+          readThrough('hubs:' + orderId, () => api.getDeliveryHubs(orderId))
+            .then((r) => r.data)
+            .catch(() => null),
         ]),
       )
-      .then(([ord, elig, coll, hubs]) => {
+      .then(([cached, eligRes, coll, hubs]) => {
+        // Live order but the agent list failed: the same hard error as before.
+        // A saved order means no signal, so verify without a pre-picked agent.
+        if ('failed' in eligRes) {
+          if (cached.savedAt === null) throw eligRes.failed;
+          return [cached, { matched: [], all: [] } as EligibleAgentsResponse, coll, hubs] as const;
+        }
+        return [cached, eligRes.data, coll, hubs] as const;
+      })
+      .then(([cached, elig, coll, hubs]) => {
         if (!active) return;
+        const ord = cached.data;
+        setSavedAt(cached.savedAt);
         setOrder(ord.order);
         // Every line starts at the ordered quantity — the VCO overwrites only a
         // line whose weight differs.
@@ -241,6 +270,7 @@ export function VerifySheet({
         <Spinner />
       ) : (
         <>
+          {savedAt !== null ? <SavedCopyNote savedAt={savedAt} /> : null}
           <div className="a-card">
             <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--forest)' }}>
               {order.consumer_name || t('agent.consumer', 'Consumer')}

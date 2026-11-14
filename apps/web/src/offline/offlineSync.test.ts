@@ -11,6 +11,8 @@ import {
   getPendingCount,
   subscribeOffline,
   clearOfflineQueue,
+  subscribeRefused,
+  dismissRefused,
   apiFetchOffline,
   OfflineQueuedError,
   ApiError,
@@ -111,11 +113,31 @@ describe('flushQueue', () => {
     expect(summary.remaining).toBe(2); // nothing lost
   });
 
-  it('drops a write the server rejects for good (4xx)', async () => {
+  it('keeps a write the server rejects for good (4xx) as refused, never replays it', async () => {
     await queueWrite({ method: 'POST', path: '/bad' });
-    const summary = await flushQueue(async () => 400);
-    expect(summary.dropped).toBe(1);
-    expect(summary.remaining).toBe(0); // gone — replaying a 400 will never succeed
+    const summary = await flushQueue(async () => ({ status: 400, message: 'Bad weight' }));
+    expect(summary.refused).toBe(1);
+    expect(summary.remaining).toBe(0); // not waiting to sync any more…
+    let refused: QueuedRequest[] = [];
+    const unsub = subscribeRefused((r) => (refused = r));
+    await vi.waitFor(() => expect(refused).toHaveLength(1)); // …but not lost either
+    expect(refused[0].refused?.message).toBe('Bad weight');
+    const send = vi.fn(async () => 200);
+    await flushQueue(send);
+    expect(send).not.toHaveBeenCalled(); // a refused write is never replayed
+    await dismissRefused(refused[0].id);
+    await vi.waitFor(() => expect(refused).toHaveLength(0));
+    unsub();
+  });
+
+  it('holds the queue on 401 so an expired session loses nothing', async () => {
+    await queueWrite({ method: 'POST', path: '/a' });
+    await queueWrite({ method: 'POST', path: '/b' });
+    const send = vi.fn(async () => 401);
+    const summary = await flushQueue(send);
+    expect(send).toHaveBeenCalledTimes(1); // stopped at the first: the rest would 401 too
+    expect(summary.refused).toBe(0);
+    expect(summary.remaining).toBe(2);
   });
 
   it('keeps a write on a transient 500, then lands it on the next flush', async () => {
@@ -193,14 +215,18 @@ describe('queued scans', () => {
     expect(bodies(sent).map((b) => b.from_stage)).toEqual([1, 2]);
   });
 
-  it('drops a scan the server refuses as stale (409) rather than retrying it', async () => {
+  it('keeps a scan the server refuses as stale (409) for review rather than retrying it', async () => {
     // The order moved on while the write sat in the queue. 409 is final: replaying it
     // would only advance the order from a stage the actor never saw.
     setOnline(false);
     await expect(api.deliverOffline('o1', 4)).rejects.toBeInstanceOf(OfflineQueuedError);
     const summary = await flushQueue(async () => 409);
-    expect(summary.dropped).toBe(1);
+    expect(summary.refused).toBe(1);
     expect(summary.remaining).toBe(0);
+    // The agent re-tries after reloading: same order, same stage key. It must be
+    // parked as NEW work, not collapsed into the refused entry and lost.
+    await expect(api.deliverOffline('o1', 4)).rejects.toBeInstanceOf(OfflineQueuedError);
+    expect(await getPendingCount()).toBe(1);
   });
 });
 

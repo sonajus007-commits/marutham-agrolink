@@ -28,6 +28,10 @@ vi.mock('@marutham/api-client', () => ({
     slowCb = cb;
     return () => {};
   },
+  // The refused-work bar mounts inside OfflineBar; covered in RefusedWrites.test.
+  subscribeRefused: () => () => {},
+  dismissRefused: vi.fn(),
+  cacheGet: () => null,
 }));
 
 beforeEach(() => {

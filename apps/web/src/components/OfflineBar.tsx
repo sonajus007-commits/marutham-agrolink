@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { subscribeOffline, subscribeSlowNetwork } from '@marutham/api-client';
 import { onNetworkChange } from '../native';
+import { RefusedWrites } from './RefusedWrites';
 
 /* A slim, always-honest connectivity bar, mounted in every portal shell.
  *
@@ -18,6 +19,16 @@ import { onNetworkChange } from '../native';
  *     so a weak signal reads as "slow connection", not a frozen screen.
  */
 export function OfflineBar() {
+  // Refused saved work is shown in every state, online or not, until dismissed.
+  return (
+    <>
+      <RefusedWrites />
+      <ConnectivityBar />
+    </>
+  );
+}
+
+function ConnectivityBar() {
   const { t } = useTranslation();
   const [online, setOnline] = useState(true);
   const [pending, setPending] = useState(0);

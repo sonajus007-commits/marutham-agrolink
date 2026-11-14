@@ -20,6 +20,8 @@ import {
   applyDecision,
   shouldStopFlush,
   inReplayOrder,
+  pendingEntries,
+  refusedEntries,
   type QueuedRequest,
   type QueueMethod,
 } from '@marutham/lib';
@@ -40,24 +42,44 @@ export class OfflineQueuedError extends Error {
   }
 }
 
-// ── pending-count subscribers (for a UI badge) ────────────────────────────────
+// ── subscribers (pending badge + refused review list) ─────────────────────────
 const listeners = new Set<(count: number) => void>();
+const refusedListeners = new Set<(entries: QueuedRequest[]) => void>();
 async function notify(): Promise<void> {
-  const count = (await storeAll()).length;
+  const all = await storeAll();
+  const count = pendingEntries(all).length;
   for (const cb of listeners) cb(count);
+  const refused = refusedEntries(all);
+  for (const cb of refusedListeners) cb(refused);
 }
 
-/** Subscribe to the pending-write count. Fires immediately with the current
- *  count, and on every enqueue/flush change. Returns an unsubscribe. */
+/** Subscribe to the count of writes still waiting to sync (refused ones are not
+ *  waiting). Fires immediately, and on every enqueue/flush change. */
 export function subscribeOffline(cb: (count: number) => void): () => void {
   listeners.add(cb);
-  void storeAll().then((q) => cb(q.length));
+  void storeAll().then((q) => cb(pendingEntries(q).length));
   return () => listeners.delete(cb);
+}
+
+/** Subscribe to the writes the server REFUSED, newest first. They stay until the
+ *  user dismisses them, so a refused cash delivery cannot disappear unseen. */
+export function subscribeRefused(cb: (entries: QueuedRequest[]) => void): () => void {
+  refusedListeners.add(cb);
+  void storeAll().then((q) => cb(refusedEntries(q)));
+  return () => refusedListeners.delete(cb);
+}
+
+/** The user has read a refused write and dealt with it — remove it. Only a refused
+ *  entry can be dismissed; a pending one is never discarded this way. */
+export async function dismissRefused(id: string): Promise<void> {
+  const all = await storeAll();
+  await storeReplace(all.filter((q) => !(q.id === id && q.refused)));
+  void notify();
 }
 
 /** How many writes are waiting to sync. */
 export async function getPendingCount(): Promise<number> {
-  return (await storeAll()).length;
+  return pendingEntries(await storeAll()).length;
 }
 
 function newId(): string {
@@ -85,7 +107,8 @@ export async function queueWrite(req: {
 }): Promise<QueuedRequest> {
   const existing = await storeAll();
   if (req.key && !req.replace) {
-    const dup = existing.find((q) => q.key === req.key);
+    // A refused entry with the same key is history, not a pending duplicate.
+    const dup = existing.find((q) => q.key === req.key && !q.refused);
     if (dup) return dup;
   }
   const entry: QueuedRequest = {
@@ -99,7 +122,8 @@ export async function queueWrite(req: {
   };
   if (req.key && req.replace) {
     // keep-latest: drop any same-key entry, this write supersedes it
-    await storeReplace([...existing.filter((q) => q.key !== req.key), entry]);
+    // keep refused history; supersede only the still-pending same-key write
+    await storeReplace([...existing.filter((q) => q.key !== req.key || q.refused), entry]);
   } else {
     await storeAdd(entry);
   }
@@ -110,23 +134,29 @@ export async function queueWrite(req: {
 // One replay against the live API, mapped to a status the rules understand.
 // A server response (even an error) yields its status; a network failure yields
 // null, which the rules read as "still offline".
-async function sendOnce(entry: QueuedRequest): Promise<number | null> {
+export interface SendResult {
+  status: number | null;
+  /** The server's error text, kept on a refused entry so the user sees why. */
+  message?: string;
+}
+
+async function sendOnce(entry: QueuedRequest): Promise<SendResult> {
   // No session (expired, mid re-login): hold the queue rather than replaying into
-  // a 401 that would drop the user's parked work. The next flush after sign-in
-  // picks it up.
-  if (!getToken()) return null;
+  // a 401. The next flush after sign-in picks it up.
+  if (!getToken()) return { status: 401 };
   try {
     await apiFetch(entry.method, entry.path, entry.body);
-    return 200;
+    return { status: 200 };
   } catch (e) {
-    if (e instanceof ApiError) return e.status;
-    return null;
+    if (e instanceof ApiError) return { status: e.status, message: e.message };
+    return { status: null };
   }
 }
 
 export interface FlushSummary {
   flushed: number;
-  dropped: number;
+  /** Writes the server refused on this flush — kept for review, not deleted. */
+  refused: number;
   remaining: number;
 }
 
@@ -138,27 +168,33 @@ let flushing = false;
  * injectable for tests; production uses the real API.
  */
 export async function flushQueue(
-  send: (entry: QueuedRequest) => Promise<number | null> = sendOnce,
+  send: (entry: QueuedRequest) => Promise<SendResult | number | null> = sendOnce,
 ): Promise<FlushSummary> {
-  if (flushing) return { flushed: 0, dropped: 0, remaining: (await storeAll()).length };
+  const remainingNow = async () => pendingEntries(await storeAll()).length;
+  if (flushing) return { flushed: 0, refused: 0, remaining: await remainingNow() };
   flushing = true;
   let flushed = 0;
-  let dropped = 0;
+  let refused = 0;
   try {
-    const ordered = inReplayOrder(await storeAll());
+    const ordered = inReplayOrder(pendingEntries(await storeAll()));
     for (const entry of ordered) {
-      const decision = classifyReplay(await send(entry));
-      if (shouldStopFlush(decision)) break; // network gone again — leave the rest parked
-      await storeReplace(applyDecision(await storeAll(), entry.id, decision));
+      const raw = await send(entry);
+      const res: SendResult = raw === null || typeof raw === 'number' ? { status: raw } : raw;
+      const decision = classifyReplay(res.status);
+      if (shouldStopFlush(decision)) break; // offline again or no session — leave the rest parked
+      const why = { status: res.status, message: res.message || '', at: Date.now() };
+      const next = applyDecision(await storeAll(), entry.id, decision, why);
+      await storeReplace(next);
       if (decision === 'done') flushed++;
-      else if (decision === 'drop') dropped++;
+      // A retry that ran out of attempts is refused too.
+      else if (next.find((q) => q.id === entry.id)?.refused) refused++;
       void notify();
     }
   } finally {
     flushing = false;
     void notify();
   }
-  return { flushed, dropped, remaining: (await storeAll()).length };
+  return { flushed, refused, remaining: await remainingNow() };
 }
 
 /**
@@ -191,9 +227,9 @@ export async function apiFetchOffline<T = unknown>(
 }
 
 /**
- * Discard every parked write. Call this on sign-out: a mutation queued by one
- * user must never replay under the next user's token. Also the "discard pending"
- * action if you surface the queue in the UI.
+ * Discard every parked write, refused ones included. Called when a DIFFERENT user
+ * signs in on this device: a mutation queued by one user must never replay under
+ * the next user's token.
  */
 export async function clearOfflineQueue(): Promise<void> {
   await storeClear();

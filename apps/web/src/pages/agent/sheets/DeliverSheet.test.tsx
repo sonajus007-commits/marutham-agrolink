@@ -12,6 +12,7 @@ import { DeliverSheet } from './DeliverSheet';
 const toast = vi.fn();
 const getCurrentPosition = vi.fn();
 const getOrder = vi.fn();
+const savedAt: { value: number | null } = { value: null };
 const deliverOffline = vi.fn();
 const reportDeliveryFailedOffline = vi.fn();
 const trackOrder = vi.fn();
@@ -26,7 +27,11 @@ vi.mock('@marutham/api-client', async (importActual) => {
   return {
     ...actual,
     api: {
-      getOrder: (...args: unknown[]) => getOrder(...args),
+      // The sheet reads through the saved-copy cache; savedAt null = live.
+      getOrderCached: async (...args: unknown[]) => ({
+        data: await getOrder(...args),
+        savedAt: savedAt.value,
+      }),
       deliverOffline: (...args: unknown[]) => deliverOffline(...args),
       reportDeliveryFailedOffline: (...args: unknown[]) => reportDeliveryFailedOffline(...args),
       trackOrder: (...args: unknown[]) => trackOrder(...args),
@@ -60,6 +65,7 @@ const queued = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  savedAt.value = null;
   getCurrentPosition.mockResolvedValue({ lat: 10.5, lng: 78.8 });
   getOrder.mockResolvedValue(orderAt(4));
   deliverOffline.mockResolvedValue({ message: 'Order advanced to: Delivered.' });
@@ -179,5 +185,17 @@ describe('DeliverSheet', () => {
 
     const button = await screen.findByRole('button', { name: /Confirm Delivered/ });
     await waitFor(() => expect(button).not.toHaveTextContent('Confirming'));
+  });
+
+  it('opens from the saved copy with no signal, says so, and still confirms by queue', async () => {
+    // AGT-02: a dead zone used to leave this sheet on an error, so the agent could
+    // not confirm at all. Now it shows the saved order and parks the confirmation.
+    savedAt.value = Date.UTC(2026, 10, 14, 4, 30);
+    deliverOffline.mockRejectedValue(queued());
+    await renderAndConfirm();
+    expect(screen.getByText(/No signal — showing what was saved at/)).toBeInTheDocument();
+    await waitFor(() => expect(deliverOffline).toHaveBeenCalled());
+    expect(deliverOffline.mock.calls[0][1]).toBe(4); // still asserts the stage it saw
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/saved on your device/), 'ok');
   });
 });

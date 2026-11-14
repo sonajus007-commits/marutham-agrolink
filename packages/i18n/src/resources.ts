@@ -669,6 +669,26 @@ export const resources = {
         'You’re offline. Your work is saved and will sync when you reconnect.',
       'agent.offline.errorOffline':
         'You’re offline. This list will refresh automatically when the connection returns.',
+      'agent.offline.savedCopy':
+        'No signal — showing what was saved at {{time}}. Changes since then are not shown.',
+      // Agent: saved offline work the server refused (kept until dismissed)
+      'agent.refused.bar_one': '1 saved update was NOT accepted. Tap to see what did not happen.',
+      'agent.refused.bar_other':
+        '{{count}} saved updates were NOT accepted. Tap to see what did not happen.',
+      'agent.refused.title': 'Updates not accepted',
+      'agent.refused.intro':
+        'These were saved on your phone with no signal, but the server refused them, so they were NOT recorded. Check each one and call your hub if needed.',
+      'agent.refused.kind.deliver': 'Delivery',
+      'agent.refused.kind.verify': 'Verification',
+      'agent.refused.kind.failed': 'Failed delivery attempt',
+      'agent.refused.kind.scan': 'Parcel scan',
+      'agent.refused.kind.other': 'Update',
+      'agent.refused.savedAt': 'Saved {{time}}',
+      'agent.refused.moved':
+        'This parcel had already been updated by someone else, so your step was not applied.',
+      'agent.refused.cod':
+        'Cash on Delivery ({{amount}}): this delivery was NOT recorded. Keep any cash you collected and call your hub before doing anything else.',
+      'agent.refused.dismiss': 'I have dealt with this',
       // App-wide UI states: session expiry, slow network, errors, access, permissions
       'state.sessionExpired': 'Your session has expired. Please sign in again.',
       'a11y.skipToContent': 'Skip to main content',
@@ -3267,6 +3287,26 @@ export const resources = {
         'நீங்கள் ஆஃப்லைனில் உள்ளீர்கள். உங்கள் வேலை சேமிக்கப்பட்டு, மீண்டும் இணையும்போது ஒத்திசைக்கப்படும்.',
       'agent.offline.errorOffline':
         'நீங்கள் ஆஃப்லைனில் உள்ளீர்கள். இணைப்பு திரும்பியதும் இந்தப் பட்டியல் தானாகப் புதுப்பிக்கப்படும்.',
+      'agent.offline.savedCopy':
+        'சிக்னல் இல்லை — {{time}} மணிக்குச் சேமித்தது காட்டப்படுகிறது. அதன் பிறகான மாற்றங்கள் காட்டப்படவில்லை.',
+      'agent.refused.bar_one':
+        'சேமித்த 1 புதுப்பிப்பு ஏற்கப்படவில்லை. என்ன நடக்கவில்லை என்று பார்க்கத் தட்டவும்.',
+      'agent.refused.bar_other':
+        'சேமித்த {{count}} புதுப்பிப்புகள் ஏற்கப்படவில்லை. என்ன நடக்கவில்லை என்று பார்க்கத் தட்டவும்.',
+      'agent.refused.title': 'ஏற்கப்படாத புதுப்பிப்புகள்',
+      'agent.refused.intro':
+        'சிக்னல் இல்லாதபோது இவை உங்கள் போனில் சேமிக்கப்பட்டன, ஆனால் சர்வர் மறுத்ததால் பதிவாகவில்லை. ஒவ்வொன்றையும் சரிபார்த்து, தேவைப்பட்டால் உங்கள் ஹப்பை அழைக்கவும்.',
+      'agent.refused.kind.deliver': 'டெலிவரி',
+      'agent.refused.kind.verify': 'சரிபார்ப்பு',
+      'agent.refused.kind.failed': 'தோல்வியடைந்த டெலிவரி முயற்சி',
+      'agent.refused.kind.scan': 'பார்சல் ஸ்கேன்',
+      'agent.refused.kind.other': 'புதுப்பிப்பு',
+      'agent.refused.savedAt': 'சேமித்தது {{time}}',
+      'agent.refused.moved':
+        'இந்தப் பார்சலை வேறொருவர் ஏற்கனவே புதுப்பித்துவிட்டார், அதனால் உங்கள் படி பதிவாகவில்லை.',
+      'agent.refused.cod':
+        'கேஷ் ஆன் டெலிவரி ({{amount}}): இந்த டெலிவரி பதிவாகவில்லை. வசூலித்த பணத்தை வைத்திருந்து, வேறு எதையும் செய்யும் முன் உங்கள் ஹப்பை அழைக்கவும்.',
+      'agent.refused.dismiss': 'இதைக் கவனித்துவிட்டேன்',
       // App-wide UI states: session expiry, slow network, errors, access, permissions
       'state.sessionExpired': 'உங்கள் அமர்வு காலாவதியாகிவிட்டது. மீண்டும் உள்நுழையவும்.',
       'a11y.skipToContent': 'முதன்மை உள்ளடக்கத்திற்குச் செல்',

@@ -11,7 +11,7 @@ import {
 } from '../../components/icons';
 import { changeLanguage, type AppLanguage } from '@marutham/i18n';
 import { ScanFab } from '@marutham/ui';
-import { api } from '@marutham/api-client';
+import { api, OfflineQueuedError } from '@marutham/api-client';
 import { statusKey } from '@marutham/lib';
 import { useAuth } from '../../auth/AuthContext';
 import { ToastProvider, useToast } from '../../components/Toast';
@@ -74,7 +74,7 @@ function AgentPageInner() {
   // both the collection and the delivery lanes.
   const canDeliver = !!user?.can_deliver;
 
-  const { queues, stats, loading, error, reload } = useAgentOrders(isVCO, canDeliver);
+  const { queues, stats, loading, error, savedAt, reload } = useAgentOrders(isVCO, canDeliver);
   const field = useFieldDashboard();
   const clock = useClock();
 
@@ -143,8 +143,18 @@ function AgentPageInner() {
     : `${t('agent.role.deliveryAgent', 'Delivery Agent')} · ${(user.district as string) || '—'}`;
 
   async function quickScan(id: string) {
+    // The stage on screen rides along so this one can be queued with no signal
+    // (AGT-02): a pickup happens at a farm gate, which is where signal dies. The
+    // server refuses the replay (409) if the parcel moved on meanwhile.
+    const order = queues
+      ? Object.values(queues)
+          .flat()
+          .find((o) => o.id === id)
+      : undefined;
+    const stage = order?.stage;
     try {
-      const res = await api.scanOrder(id);
+      const res =
+        typeof stage === 'number' ? await api.scanOffline(id, stage) : await api.scanOrder(id);
       /* Built from res.newStatus rather than echoing res.message: the server's
        * message is English prose it composed ("Order advanced to: Picked Up."),
        * and the status inside it is exactly what statusKey already speaks. */
@@ -157,7 +167,14 @@ function AgentPageInner() {
       reload();
       field.reload();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Scan failed', 'er');
+      if (e instanceof OfflineQueuedError) {
+        toast(
+          t('agent.queued', 'No signal — saved on your device. It will sync automatically.'),
+          'ok',
+        );
+        return;
+      }
+      toast(e instanceof Error ? e.message : t('agent.scan.failed', 'Scan failed'), 'er');
     }
   }
 
@@ -308,6 +325,7 @@ function AgentPageInner() {
                 queues={queues}
                 loading={loading}
                 error={error}
+                savedAt={savedAt}
                 onRetry={() => void reload()}
                 isVCO={isVCO}
                 canDeliver={canDeliver}

@@ -4,6 +4,7 @@ import { pendingJobsFor, type Order, type OrderQueues } from '@marutham/lib';
 import { QueueSection } from './QueueSection';
 import { JobOffers } from './JobOffers';
 import { ErrorState } from '../../components/ErrorState';
+import { SavedCopyNote } from '../../components/SavedCopyNote';
 
 /* Delivery Tracking (Delivery Agent) / Collections (VCO) — the operational page.
  * The scan bar plus every live work queue, built from `queues` and the role.
@@ -14,6 +15,7 @@ export function AgentTracking({
   queues,
   loading,
   error,
+  savedAt = null,
   onRetry,
   isVCO,
   canDeliver = false,
@@ -28,6 +30,8 @@ export function AgentTracking({
   queues: OrderQueues | null;
   loading: boolean;
   error: string | null;
+  /** Set when `queues` is a saved copy because there is no signal (ms). */
+  savedAt?: number | null;
   /** Reload the queue now (the error state's Retry). */
   onRetry?: () => void;
   isVCO: boolean;
@@ -170,6 +174,7 @@ export function AgentTracking({
         <EmptyState icon="🎉">{t('agent.allClear')}</EmptyState>
       ) : (
         <>
+          {savedAt !== null ? <SavedCopyNote savedAt={savedAt} /> : null}
           <JobOffers jobs={jobs} onChanged={() => onJobsChanged?.()} />
           {sections.map((s) => (
             <QueueSection
