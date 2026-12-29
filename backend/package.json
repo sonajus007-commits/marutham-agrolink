@@ -21,27 +21,27 @@
     "db:verify-rebuild": "node db/migrate.js --verify-rebuild"
   },
   "dependencies": {
-    "@sentry/node": "^11.9.0",
-    "@supabase/supabase-js": "^2.118.0",
+    "@sentry/node": "^11.30.0",
+    "@supabase/supabase-js": "^2.121.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
-    "dotenv": "^18.0.9",
+    "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "express-rate-limit": "^8.7.1",
-    "firebase-admin": "^14.5.0",
-    "helmet": "^8.3.0",
-    "http-proxy-middleware": "^4.2.0",
-    "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^10.2.1",
+    "express-rate-limit": "^8.7.6",
+    "firebase-admin": "^14.7.0",
+    "helmet": "^8.3.1",
+    "http-proxy-middleware": "^4.2.2",
+    "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^10.6.11",
     "pdfkit": "^0.20.2",
     "pino": "^10.4.0",
     "qrcode": "^1.5.4",
-    "sharp": "^0.35.5",
-    "ws": "^8.22.0",
+    "sharp": "^0.35.6",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "nodemon": "^3.1.4",
+    "nodemon": "^3.1.15",
     "pg": "^8.23.1"
   }
 }
