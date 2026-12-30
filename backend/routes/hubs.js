@@ -477,6 +477,28 @@ router.patch('/:id', requirePermission('hub_management', 'edit'), async (req, re
     }
   }
 
+  // Keep users.hub_id in step with the Incharge named here. Whoever is replaced loses this
+  // hub from their account, or they would keep its queue and alerts. Done BEFORE the hub is
+  // saved: if it fails nothing has changed, and saving again retries it.
+  if (updates.hub_incharge_id !== undefined) {
+    const { data: before, error: bErr } = await supabase
+      .from('hubs').select('hub_incharge_id').eq('id', req.params.id).maybeSingle();
+    if (bErr) {
+      console.error('PATCH /hubs current incharge read failed:', bErr.message);
+      return res.status(500).json({ error: 'Could not load the hub.' });
+    }
+    if (!before) return res.status(404).json({ error: 'Hub not found.' });
+    if (before.hub_incharge_id && before.hub_incharge_id !== updates.hub_incharge_id) {
+      const { error: cErr } = await supabase
+        .from('users').update({ hub_id: null })
+        .eq('id', before.hub_incharge_id).eq('hub_id', req.params.id);
+      if (cErr) {
+        console.error('PATCH /hubs previous incharge release failed:', cErr.message);
+        return res.status(500).json({ error: 'Could not release the previous Hub Incharge. Please try again.' });
+      }
+    }
+  }
+
   const { data: updated, error } = await supabase
     .from('hubs')
     .update(updates)
@@ -490,6 +512,14 @@ router.patch('/:id', requirePermission('hub_management', 'edit'), async (req, re
     return res.status(500).json({ error: 'Could not update the hub.' });
   }
   if (!updated) return res.status(404).json({ error: 'Hub not found.' });
+
+  // An Incharge may run several hubs but their account holds one, so only an empty one is
+  // filled. Not fatal: being named on the hub is enough for its queue and alerts.
+  if (updates.hub_incharge_id) {
+    const { error: fErr } = await supabase
+      .from('users').update({ hub_id: updated.id }).eq('id', updates.hub_incharge_id).is('hub_id', null);
+    if (fErr) console.error('PATCH /hubs incharge account update failed:', fErr.message);
+  }
 
   res.json({ message: 'Hub updated.', hub: updated });
 });

@@ -9,8 +9,8 @@
 //                  those whose service area covers the seller's village; else the
 //                  ones within dispatch.vcoAlertRadiusKm of the farm pin; else the
 //                  whole district, so an order is never left unseen (villageVcos).
-//   Hub Incharge — role admin / admin_role Hub Incharge / active, hub_id = the order's
-//                  pickup_hub_id (the seller's taluk hub, stamped at placement).
+//   Hub Incharge — active, and named on the order's pickup_hub_id (the seller's taluk
+//                  hub, stamped at placement) or carrying it as their account's hub.
 //
 // Best-effort: every read checks its error and logs; a notification miss must never
 // fail the accept/pack that triggered it.
@@ -20,6 +20,7 @@ const { notify, notifyMany } = require('./notifications');
 const { coversLocation } = require('./agentCoverage');
 const { distanceMeters, toCoord } = require('./geo');
 const platform = require('../config/platform');
+const { hubInchargeIds } = require('./scope');
 
 // The seller's farm pin (first line's seller — a parcel has one seller). Null when
 // unpinned or on a failed read; proximity then simply has nothing to measure.
@@ -111,22 +112,6 @@ async function villageVcos(order) {
   return vcos.map((v) => ({ id: v.id, km: kmOf(v.id) }));
 }
 
-async function hubInchargeIds(order) {
-  if (!order.pickup_hub_id) return [];
-  const { data, error } = await supabase
-    .from('users')
-    .select('id')
-    .eq('role', 'admin')
-    .eq('admin_role', 'Hub Incharge')
-    .eq('status', 'active')
-    .eq('hub_id', order.pickup_hub_id);
-  if (error) {
-    console.error('collectionNotify: Hub Incharge lookup failed:', error.message);
-    return [];
-  }
-  return (data || []).map((u) => u.id);
-}
-
 // "Tomatoes 5 kg, Onion 2 kg" (+N more) — what the VCO is about to weigh.
 async function itemSummary(order) {
   const { data, error } = await supabase
@@ -176,7 +161,7 @@ async function notifyCollectionParties(order, event) {
   const copy = COPY[event];
   if (!order || !copy) return { vco: 0, hub: 0 };
   try {
-    const [vcos, hubIds, items] = await Promise.all([villageVcos(order), hubInchargeIds(order), itemSummary(order)]);
+    const [vcos, hubIds, items] = await Promise.all([villageVcos(order), hubInchargeIds(supabase, order.pickup_hub_id), itemSummary(order)]);
     // Each VCO's message carries THEIR distance, so one notify per VCO; the copy is
     // otherwise identical. A handful of VCOs per district — not a fan-out concern.
     for (const v of vcos) {

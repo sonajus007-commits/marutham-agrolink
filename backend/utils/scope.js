@@ -72,6 +72,33 @@ async function managedHubIds(db, user) {
   return [...new Set([...(data || []).map((h) => h.id), ...(user.hub_id ? [user.hub_id] : [])])];
 }
 
+/**
+ * The active Hub Incharges to alert about a hub: named on the hub, or carrying it on their
+ * account (the same two sources as managedHubIds). Alerts are best-effort, so a failed read
+ * is logged and the other source still answers.
+ */
+async function hubInchargeIds(db, hubId) {
+  if (!hubId) return [];
+  const active = () => db
+    .from('users').select('id')
+    .eq('role', 'admin').eq('admin_role', 'Hub Incharge').eq('status', 'active').is('deleted_at', null);
+  const [hub, byAccount] = await Promise.all([
+    db.from('hubs').select('hub_incharge_id').eq('id', hubId).maybeSingle(),
+    active().eq('hub_id', hubId),
+  ]);
+  if (hub.error) console.error('hubInchargeIds hub lookup failed:', hub.error.message);
+  if (byAccount.error) console.error('hubInchargeIds staff lookup failed:', byAccount.error.message);
+  const ids = new Set((byAccount.data || []).map((u) => u.id));
+  const named = hub.data && hub.data.hub_incharge_id;
+  if (named && !ids.has(named)) {
+    // The hub row can still name someone who has since left or changed role.
+    const { data, error } = await active().eq('id', named);
+    if (error) console.error('hubInchargeIds named lookup failed:', error.message);
+    (data || []).forEach((u) => ids.add(u.id));
+  }
+  return [...ids];
+}
+
 /** Does this seller have goods in this order? A split child names them directly. */
 async function sellerOwnsOrder(db, user, order) {
   if (order.seller_id) return order.seller_id === user.id;
@@ -203,6 +230,7 @@ module.exports = {
   hubQueueFilter,
   regionDistricts,
   managedHubIds,
+  hubInchargeIds,
   scopeUsersQuery,
   userInGeo,
   reportDistricts,

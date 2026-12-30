@@ -24,7 +24,7 @@ const {
   fullName,
 } = require('../utils/agentAssignment');
 const platform = require('../config/platform');
-const { orderInScope, hubMayReceive, canOverrideStatus } = require('../utils/scope');
+const { orderInScope, hubMayReceive, hubInchargeIds, canOverrideStatus } = require('../utils/scope');
 const {
   declineWholeParcel, moveLinesOut, restoreLines, refundDeclinedLines,
 } = require('../utils/declineOrder');
@@ -808,17 +808,8 @@ async function alertAssignedAgent(order, leg, agentId, assignerName) {
 }
 
 // The receiving hub's Incharge(s) — destination hub, else the pickup hub.
-async function hubInchargeIdsFor(order) {
-  const hubId = order.delivery_hub_id || order.pickup_hub_id;
-  if (!hubId) return [];
-  const { data, error } = await supabase
-    .from('users').select('id')
-    .eq('role', 'admin').eq('admin_role', 'Hub Incharge').eq('status', 'active').eq('hub_id', hubId);
-  if (error) {
-    console.error('hubInchargeIdsFor lookup failed:', error.message);
-    return [];
-  }
-  return (data || []).map((r) => r.id);
+function hubInchargeIdsFor(order) {
+  return hubInchargeIds(supabase, order.delivery_hub_id || order.pickup_hub_id);
 }
 
 // Load + validate an agent for `leg`. Returns { agent } or { status, body } to send.
