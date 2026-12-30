@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   api,
   ApiError,
@@ -116,6 +124,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  // Must keep one identity: screens list it as an effect dependency, and a new
+  // function per user change makes "re-read the account on mount" loop forever.
+  const updateUser = useCallback((next: User) => {
+    const token = getToken();
+    if (token) setSession(token, next);
+    setUser(next);
+  }, []);
+
   const value = useMemo<AuthState>(
     () => ({
       user,
@@ -151,13 +167,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // of the portal — which also guarantees a clean slate for the next user.
         if (typeof window !== 'undefined') window.location.href = '/';
       },
-      updateUser(next) {
-        const token = getToken();
-        if (token) setSession(token, next);
-        setUser(next);
-      },
+      updateUser,
     }),
-    [user, loading],
+    [user, loading, updateUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
