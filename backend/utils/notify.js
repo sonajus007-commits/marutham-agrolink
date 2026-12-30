@@ -13,6 +13,13 @@ function getTransporter() {
   });
 }
 
+// SMTP_FROM may be a bare address or, as .env.example shows, a full `Name <address>`.
+// Wrapping the full form again put "Marutham Agrolink <Marutham Agrolink" in inboxes.
+function fromAddress() {
+  const from = (process.env.SMTP_FROM || process.env.SMTP_USER || '').trim();
+  return from.includes('<') ? from : `"Marutham Agrolink" <${from}>`;
+}
+
 async function sendEmail(to, subject, html) {
   if (!to) return;
   const transporter = getTransporter();
@@ -21,7 +28,7 @@ async function sendEmail(to, subject, html) {
     return;
   }
   await transporter.sendMail({
-    from: `"Marutham Agrolink" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
+    from: fromAddress(),
     to,
     subject,
     html,
@@ -403,6 +410,7 @@ async function notifyProductRejected(farmer, product, reason) {
 
 module.exports = {
   sendOtpSms,
+  fromAddress,
   notifyRegistrationReceived,
   notifyApprovalWithPayment,
   notifyAccountActivated,
