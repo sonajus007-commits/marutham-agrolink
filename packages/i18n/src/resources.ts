@@ -2650,8 +2650,7 @@ export const resources = {
       'login.chShort': 'கடவுச்சொல் குறைந்தது 8 எழுத்துகள் இருக்க வேண்டும்.',
       'consumer.checkout.noOffer': '{{name}} இன்று கிடைக்கவில்லை. இதை நீக்கவும்.',
       'consumer.checkout.repriced': 'விலைகள் இன்றைய சலுகைகளுக்கு புதுப்பிக்கப்பட்டன.',
-      'agent.deliver.needProof':
-        'டெலிவரி குறியீட்டை உள்ளிடவும் அல்லது சான்று புகைப்படத்தைச் சேர்க்கவும்.',
+      'agent.deliver.needProof': 'டெலிவரி குறியீட்டை உள்ளிடவும் அல்லது சான்று புகைப்படத்தைச் சேர்க்கவும்.',
       'farmer.sub.finishOrders':
         'உங்கள் சந்தா காலாவதியானதால் உங்கள் பொருட்கள் விற்பனையில் இல்லை. நிலுவை ஆர்டர்களை முடித்து, பின்னர் புதுப்பித்து மீண்டும் விற்கவும்.',
       'admin.orders.statusReason': 'காரணம் (அவசியம்)',
@@ -2776,8 +2775,7 @@ export const resources = {
       'agent.noCompleted': 'இன்று இதுவரை எதுவும் முடிக்கப்படவில்லை.',
       'agent.cover.readyTitle': 'இன்று டெலிவரிக்குத் தயார்',
       'agent.cover.readyHintOn': 'இன்று VCO மற்றும் ஹப் உங்களுக்கு ஆர்டர்களை ஒதுக்கலாம்.',
-      'agent.cover.readyHintOff':
-        'நீங்கள் இருக்கும் ஒவ்வொரு நாளும் இயக்கவும். இரவில் தானாக நீக்கப்படும்.',
+      'agent.cover.readyHintOff': 'நீங்கள் இருக்கும் ஒவ்வொரு நாளும் இயக்கவும். இரவில் தானாக நீக்கப்படும்.',
       'agent.cover.readyOn': 'இன்று டெலிவரிக்குத் தயார் எனக் குறிக்கப்பட்டீர்கள்.',
       'agent.cover.readyOff': 'பணியில் இல்லை எனக் குறிக்கப்பட்டீர்கள்.',
       'agent.cover.workArea': 'பணிப் பகுதி',
@@ -2815,8 +2813,7 @@ export const resources = {
       'agent.scan.enterCode': 'ஆர்டர் குறியீட்டை உள்ளிடவும்',
       'agent.scan.fab': 'ஸ்கேன்',
       'agent.scan.title': 'ஆர்டரை ஸ்கேன் செய்',
-      'agent.scan.hint':
-        'ஆர்டர் குறியீட்டை உள்ளிடவும், அல்லது பார்கோடு ஸ்கேனரைப் பயன்படுத்தி முன்னேற்றவும்.',
+      'agent.scan.hint': 'ஆர்டர் குறியீட்டை உள்ளிடவும், அல்லது பார்கோடு ஸ்கேனரைப் பயன்படுத்தி முன்னேற்றவும்.',
       'agent.scan.camera': 'கேமராவில் QR-ஐ ஸ்கேன் செய்',
       'agent.scan.orType': 'அல்லது ஆர்டர் குறியீட்டை உள்ளிடவும்',
       'agent.scan.unreadable': 'அந்தப் படத்தில் QR இல்லை. போனை அருகில் வைத்து மீண்டும் முயலவும்.',
@@ -2884,8 +2881,7 @@ export const resources = {
       'consumer.home.completed': 'நிறைவடைந்தது',
       'consumer.home.delivered': 'வழங்கப்பட்டது',
       'consumer.home.pastOrders': 'முந்தைய ஆர்டர்கள்',
-      'consumer.home.noOrders':
-        'இதுவரை ஆர்டர்கள் இல்லை. கடையைப் பார்வையிட்டு முதல் ஆர்டரைச் செய்யுங்கள்!',
+      'consumer.home.noOrders': 'இதுவரை ஆர்டர்கள் இல்லை. கடையைப் பார்வையிட்டு முதல் ஆர்டரைச் செய்யுங்கள்!',
       'consumer.home.shopNow': 'இப்போது வாங்க',
       'consumer.home.track': 'ஆர்டரைக் கண்காணி',
       'consumer.home.thisMonth': 'இந்த மாத ஆர்டர்கள்',
@@ -2922,8 +2918,7 @@ export const resources = {
       'consumer.home.buyAgain.addAll': 'அனைத்தையும் கார்ட்டில் சேர்',
       'consumer.home.buyAgain.added': '{{name}} கார்ட்டில் சேர்க்கப்பட்டது',
       'consumer.home.buyAgain.addedAll': '{{count}} பொருட்கள் கார்ட்டில் சேர்க்கப்பட்டன',
-      'consumer.home.buyAgain.empty':
-        'உங்கள் வழக்கமான பொருட்கள் எதுவும் இன்று ஆர்டர் செய்ய கிடைக்கவில்லை.',
+      'consumer.home.buyAgain.empty': 'உங்கள் வழக்கமான பொருட்கள் எதுவும் இன்று ஆர்டர் செய்ய கிடைக்கவில்லை.',
       'consumer.pack.title': 'தினசரி காய்கறி பேக்',
       'consumer.pack.sub': 'இன்றைய சமையல் காய்கறிகள், உள்ளூர் விவசாயிகளிடமிருந்து',
       'consumer.pack.cta': '2, 3 அல்லது 5 பேருக்கான சமையல் காய்கறி — ஒரே தட்டலில்',
@@ -3025,21 +3020,16 @@ export const resources = {
       'admin.alert.complaints_escalated_other':
         '{{count}} ஆதரவு டிக்கெட்டுகள் {{hours}}ம. மேல் திறந்திருக்கின்றன — கவனம் தேவை.',
       'admin.alert.farmer_approval_one': '{{count}} விவசாயி பதிவு ஒப்புதலுக்குக் காத்திருக்கிறது.',
-      'admin.alert.farmer_approval_other':
-        '{{count}} விவசாயி பதிவுகள் ஒப்புதலுக்குக் காத்திருக்கின்றன.',
-      'admin.alert.returns_one':
-        '{{count}} திரும்பப் பெறும் கோரிக்கை முடிவுக்குக் காத்திருக்கிறது.',
-      'admin.alert.returns_other':
-        '{{count}} திரும்பப் பெறும் கோரிக்கைகள் முடிவுக்குக் காத்திருக்கின்றன.',
+      'admin.alert.farmer_approval_other': '{{count}} விவசாயி பதிவுகள் ஒப்புதலுக்குக் காத்திருக்கின்றன.',
+      'admin.alert.returns_one': '{{count}} திரும்பப் பெறும் கோரிக்கை முடிவுக்குக் காத்திருக்கிறது.',
+      'admin.alert.returns_other': '{{count}} திரும்பப் பெறும் கோரிக்கைகள் முடிவுக்குக் காத்திருக்கின்றன.',
       'admin.alert.assign_one': '{{count}} ஆர்டர் தயார், ஆனால் வழங்கல் முகவர் ஒதுக்கப்படவில்லை.',
-      'admin.alert.assign_other':
-        '{{count}} ஆர்டர்கள் தயார், ஆனால் வழங்கல் முகவர் ஒதுக்கப்படவில்லை.',
+      'admin.alert.assign_other': '{{count}} ஆர்டர்கள் தயார், ஆனால் வழங்கல் முகவர் ஒதுக்கப்படவில்லை.',
       'admin.alert.employee_approval_one':
         '{{count}} ஊழியர் சேர்க்கை கோரிக்கை HR ஒப்புதலுக்குக் காத்திருக்கிறது.',
       'admin.alert.employee_approval_other':
         '{{count}} ஊழியர் சேர்க்கை கோரிக்கைகள் HR ஒப்புதலுக்குக் காத்திருக்கின்றன.',
-      'admin.alert.listing_approval_one':
-        '{{count}} விளைபொருள் பட்டியல் ஒப்புதலுக்குக் காத்திருக்கிறது.',
+      'admin.alert.listing_approval_one': '{{count}} விளைபொருள் பட்டியல் ஒப்புதலுக்குக் காத்திருக்கிறது.',
       'admin.alert.listing_approval_other':
         '{{count}} விளைபொருள் பட்டியல்கள் ஒப்புதலுக்குக் காத்திருக்கின்றன.',
       'admin.alert.security':
@@ -3130,8 +3120,7 @@ export const resources = {
       'agent.err.orders': 'ஆர்டர்களை ஏற்ற முடியவில்லை',
       'agent.err.order': 'ஆர்டரை ஏற்ற முடியவில்லை',
       'agent.err.dashboard': 'டாஷ்போர்டை ஏற்ற முடியவில்லை',
-      'agent.err.noStage':
-        'இந்த ஆர்டரின் நிலையைப் படிக்க முடியவில்லை. மீண்டும் ஏற்றி முயற்சிக்கவும்.',
+      'agent.err.noStage': 'இந்த ஆர்டரின் நிலையைப் படிக்க முடியவில்லை. மீண்டும் ஏற்றி முயற்சிக்கவும்.',
       // Agent: delivery route. The VALUE ('direct'|'hub') is what the API stores.
       'agent.route.direct': 'நேரடி வழங்கல்',
       'agent.route.directSub': 'நுகர்வோருக்கு',
@@ -3148,8 +3137,7 @@ export const resources = {
       'agent.verify.shortWarn': 'ஆர்டரை விடக் குறைவு — விற்பனையாளருக்குத் தெரிவிக்கப்படும்.',
       'agent.verify.weighAll': 'ஒவ்வொரு பொருளுக்கும் சரிபார்த்த அளவை உள்ளிடவும்.',
       'agent.verify.weighLeft_one': 'இன்னும் {{count}} பொருளுக்குச் சரிபார்த்த அளவை உள்ளிடவும்.',
-      'agent.verify.weighLeft_other':
-        'இன்னும் {{count}} பொருட்களுக்குச் சரிபார்த்த அளவை உள்ளிடவும்.',
+      'agent.verify.weighLeft_other': 'இன்னும் {{count}} பொருட்களுக்குச் சரிபார்த்த அளவை உள்ளிடவும்.',
       'agent.verify.packingTitle': 'பேக்கிங்',
       'agent.verify.packingHelp': 'விருப்பம்',
       'agent.verify.quality.good': 'நல்லது',
@@ -3252,12 +3240,10 @@ export const resources = {
       'agent.fail.cta': 'தோல்வி முயற்சியைப் பதிவு செய்',
       'agent.fail.busy': 'பதிவு செய்கிறது…',
       'agent.fail.back': 'டெலிவரிக்குத் திரும்பு',
-      'agent.fail.done':
-        'தோல்வி முயற்சி பதிவு செய்யப்பட்டது. வாடிக்கையாளருக்குத் தெரிவிக்கப்பட்டது.',
+      'agent.fail.done': 'தோல்வி முயற்சி பதிவு செய்யப்பட்டது. வாடிக்கையாளருக்குத் தெரிவிக்கப்பட்டது.',
       'agent.fail.failed': 'பதிவு செய்ய முடியவில்லை',
       'agent.fail.retryBanner_one': 'மீண்டும் முயற்சி — {{count}} முந்தைய முயற்சி தோல்வியடைந்தது.',
-      'agent.fail.retryBanner_other':
-        'மீண்டும் முயற்சி — {{count}} முந்தைய முயற்சிகள் தோல்வியடைந்தன.',
+      'agent.fail.retryBanner_other': 'மீண்டும் முயற்சி — {{count}} முந்தைய முயற்சிகள் தோல்வியடைந்தன.',
       'agent.fail.reason.unreachable': 'வாடிக்கையாளரைத் தொடர்பு கொள்ள முடியவில்லை',
       'agent.fail.reason.absent': 'வாடிக்கையாளர் இல்லை',
       'agent.fail.reason.address': 'முகவரி தவறு அல்லது கண்டுபிடிக்க முடியவில்லை',
@@ -3270,8 +3256,7 @@ export const resources = {
       'agent.photo.alt': 'இணைக்கப்பட்ட புகைப்படம்',
       'agent.photo.remove': 'புகைப்படத்தை நீக்கு',
       'agent.deliver.proofTitle': 'வழங்கல் சான்று',
-      'agent.deliver.proofHelp':
-        'வழங்கிய பொருளின் புகைப்படம். டெலிவரி குறியீடு இல்லாதபோது அவசியம்.',
+      'agent.deliver.proofHelp': 'வழங்கிய பொருளின் புகைப்படம். டெலிவரி குறியீடு இல்லாதபோது அவசியம்.',
       'agent.deliver.proofAdd': 'புகைப்படம் சேர்',
       // Agent: offline / pending-sync indicator (field roles lean on the queue)
       'agent.offline.offline': 'நீங்கள் ஆஃப்லைனில் உள்ளீர்கள்.',
@@ -3279,18 +3264,15 @@ export const resources = {
         'நீங்கள் மீண்டும் ஆன்லைனுக்கு வரும்போது {{count}} புதுப்பிப்பு தானாக ஒத்திசைக்கப்படும்.',
       'agent.offline.willSync_other':
         'நீங்கள் மீண்டும் ஆன்லைனுக்கு வரும்போது {{count}} புதுப்பிப்புகள் தானாக ஒத்திசைக்கப்படும்.',
-      'agent.offline.syncing_one':
-        'மீண்டும் ஆன்லைனில் — {{count}} புதுப்பிப்பு ஒத்திசைக்கப்படுகிறது…',
-      'agent.offline.syncing_other':
-        'மீண்டும் ஆன்லைனில் — {{count}} புதுப்பிப்புகள் ஒத்திசைக்கப்படுகின்றன…',
+      'agent.offline.syncing_one': 'மீண்டும் ஆன்லைனில் — {{count}} புதுப்பிப்பு ஒத்திசைக்கப்படுகிறது…',
+      'agent.offline.syncing_other': 'மீண்டும் ஆன்லைனில் — {{count}} புதுப்பிப்புகள் ஒத்திசைக்கப்படுகின்றன…',
       'agent.offline.offlineNoQueue':
         'நீங்கள் ஆஃப்லைனில் உள்ளீர்கள். உங்கள் வேலை சேமிக்கப்பட்டு, மீண்டும் இணையும்போது ஒத்திசைக்கப்படும்.',
       'agent.offline.errorOffline':
         'நீங்கள் ஆஃப்லைனில் உள்ளீர்கள். இணைப்பு திரும்பியதும் இந்தப் பட்டியல் தானாகப் புதுப்பிக்கப்படும்.',
       'agent.offline.savedCopy':
         'சிக்னல் இல்லை — {{time}} மணிக்குச் சேமித்தது காட்டப்படுகிறது. அதன் பிறகான மாற்றங்கள் காட்டப்படவில்லை.',
-      'agent.refused.bar_one':
-        'சேமித்த 1 புதுப்பிப்பு ஏற்கப்படவில்லை. என்ன நடக்கவில்லை என்று பார்க்கத் தட்டவும்.',
+      'agent.refused.bar_one': 'சேமித்த 1 புதுப்பிப்பு ஏற்கப்படவில்லை. என்ன நடக்கவில்லை என்று பார்க்கத் தட்டவும்.',
       'agent.refused.bar_other':
         'சேமித்த {{count}} புதுப்பிப்புகள் ஏற்கப்படவில்லை. என்ன நடக்கவில்லை என்று பார்க்கத் தட்டவும்.',
       'agent.refused.title': 'ஏற்கப்படாத புதுப்பிப்புகள்',
@@ -3370,8 +3352,7 @@ export const resources = {
       'farmer.form.price': 'உங்கள் விற்பனை விலை (ஒரு {{unit}} க்கு ₹)',
       'farmer.form.platformCharges': 'தள கட்டணங்கள் {{amount}}',
       'farmer.form.plusHandling': '{{amount}} கையாளுதல்',
-      'farmer.form.bulkPreview':
-        'மொத்தம் {{qty}}+ {{unit}}: உங்களுக்கு {{yours}} · தள கட்டணங்கள் {{fee}}',
+      'farmer.form.bulkPreview': 'மொத்தம் {{qty}}+ {{unit}}: உங்களுக்கு {{yours}} · தள கட்டணங்கள் {{fee}}',
       'farmer.form.qty': 'கிடைக்கும் அளவு ({{unit}})',
       'farmer.form.cutoff': 'ஆர்டர்களை நிறுத்தும் நேரம்',
       'farmer.form.cutoffHint':
@@ -3386,8 +3367,7 @@ export const resources = {
       'farmer.form.ruleSpq': 'நிலையான பொதி அளவு',
       'farmer.form.ruleAmount': 'அளவு ({{unit}})',
       'farmer.form.spqHint': 'நிலையான பொதிகளாக விற்கப்படும் — எ.கா. 5 எலுமிச்சை பொதி.',
-      'farmer.form.moqHint':
-        'வாடிக்கையாளர் வாங்க வேண்டிய குறைந்தபட்ச அளவு — எ.கா. குறைந்தது 1 கட்டு.',
+      'farmer.form.moqHint': 'வாடிக்கையாளர் வாங்க வேண்டிய குறைந்தபட்ச அளவு — எ.கா. குறைந்தது 1 கட்டு.',
       'farmer.form.photos': 'புகைப்படங்கள்',
       'farmer.form.saveList': 'சேமித்துப் பட்டியலிடு',
       'farmer.form.saved': 'பட்டியல் சேமிக்கப்பட்டது — வாடிக்கையாளர்கள் இப்போது ஆர்டர் செய்யலாம்.',
@@ -3397,8 +3377,7 @@ export const resources = {
       'farmer.shopHours.hint':
         'வாடிக்கையாளர்கள் ஆர்டர் செய்து பெற்றுக்கொள்ளக்கூடிய நேரம். நீங்கள் விற்கும் அனைத்திற்கும் பொருந்தும்.',
       'farmer.shopHours.current': 'தற்போது {{window}} திறந்திருக்கும்',
-      'farmer.shopHours.unset':
-        'கட்டாயம் — பொருட்களைப் பட்டியலிடும் முன் உங்கள் நேரத்தை அமைக்கவும்.',
+      'farmer.shopHours.unset': 'கட்டாயம் — பொருட்களைப் பட்டியலிடும் முன் உங்கள் நேரத்தை அமைக்கவும்.',
       'farmer.shopHours.opens': 'திறக்கும் நேரம்',
       'farmer.shopHours.closes': 'மூடும் நேரம்',
       'farmer.shopHours.choose': '— தேர்ந்தெடுக்கவும் —',
@@ -3423,8 +3402,7 @@ export const resources = {
       'farmer.prod.removeBody':
         '<1>{{name}}</1> இனி வாடிக்கையாளர்களுக்கு வழங்கப்படாது. பின்னர் மீண்டும் கோரலாம்.',
       'farmer.prod.requestTitle': 'புதிய பொருளைக் கோரு',
-      'farmer.prod.requestSubtitle':
-        'நீங்கள் விலை நிர்ணயிக்கும் முன் நிர்வாகி பொருளை ஒப்புதல் அளிப்பார்.',
+      'farmer.prod.requestSubtitle': 'நீங்கள் விலை நிர்ணயிக்கும் முன் நிர்வாகி பொருளை ஒப்புதல் அளிப்பார்.',
       'farmer.prod.submitRequest': 'கோரிக்கையை அனுப்பு',
       'farmer.prod.allRequested': 'கிடைக்கும் அனைத்துப் பொருட்களையும் ஏற்கனவே கோரிவிட்டீர்கள்.',
       'farmer.prod.selectProduct': 'ஒரு பொருளைத் தேர்ந்தெடு',
@@ -3432,8 +3410,7 @@ export const resources = {
       'farmer.earn.loadFailed': 'வருவாயை ஏற்ற முடியவில்லை',
       'farmer.earn.trend': 'வாராந்திர வருவாய்',
       'farmer.earn.trendHint': 'கடந்த 8 வாரங்களின் வழங்கப்பட்ட வருவாய்',
-      'farmer.earn.trendEmpty':
-        'இதுவரை வழங்கப்பட்ட வருவாய் இல்லை — உங்கள் வாராந்திர மொத்தம் இங்கே தோன்றும்.',
+      'farmer.earn.trendEmpty': 'இதுவரை வழங்கப்பட்ட வருவாய் இல்லை — உங்கள் வாராந்திர மொத்தம் இங்கே தோன்றும்.',
       'farmer.earn.ratings': 'வாடிக்கையாளர் மதிப்பீடுகள்',
       'farmer.earn.ratingsCount_one': '{{count}} மதிப்பீடு',
       'farmer.earn.ratingsCount_other': '{{count}} மதிப்பீடுகள்',
@@ -3467,8 +3444,7 @@ export const resources = {
       'farmer.loc.noFix':
         'உங்கள் இருப்பிடத்தைப் பெற முடியவில்லை. இருப்பிட அனுமதியைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.',
       'farmer.loc.saved': 'பண்ணை இருப்பிடம் சேமிக்கப்பட்டது.',
-      'farmer.loc.queued':
-        'உங்கள் சாதனத்தில் சேமிக்கப்பட்டது — மீண்டும் இணையத்தில் வரும்போது ஒத்திசைக்கப்படும்.',
+      'farmer.loc.queued': 'உங்கள் சாதனத்தில் சேமிக்கப்பட்டது — மீண்டும் இணையத்தில் வரும்போது ஒத்திசைக்கப்படும்.',
       'farmer.loc.saveFailed': 'பண்ணை இருப்பிடத்தைச் சேமிக்க முடியவில்லை.',
       // Farmer: subscription gate. Plan NAMES are the value the server prices off.
       'farmer.sub.plan.monthly': 'மாதாந்திரம்',
@@ -3595,8 +3571,7 @@ export const resources = {
       'consumer.shop.radiusKm': '{{km}} கி.மீ.',
       'consumer.shop.filter.radius': 'உங்களிடமிருந்து தூரம்',
       'consumer.shop.filter.radiusAria': 'உங்களிடமிருந்து தூரம்',
-      'consumer.shop.noneInRadius':
-        '{{km}} கி.மீ.க்குள் எதுவும் இல்லை — அதிக தூரத்தைத் தேர்ந்தெடுக்கவும்.',
+      'consumer.shop.noneInRadius': '{{km}} கி.மீ.க்குள் எதுவும் இல்லை — அதிக தூரத்தைத் தேர்ந்தெடுக்கவும்.',
       'consumer.shop.allSellers': 'அனைத்து விற்பனையாளர்கள்',
       'consumer.shop.farmDirect': 'பண்ணையிலிருந்து நேரடி',
       'consumer.shop.retail': 'சில்லறை',
@@ -3752,8 +3727,7 @@ export const resources = {
       'track.hero.call': 'அழை',
       'track.hero.callAgent': '{{name}} ஐ அழை',
       'consumer.proof.title': 'டெலிவரி புகைப்படங்கள்',
-      'consumer.proof.sub':
-        'உங்கள் ஆர்டர் உங்களை நோக்கி நகர்ந்தபோது எங்கள் குழு எடுத்த புகைப்படங்கள்.',
+      'consumer.proof.sub': 'உங்கள் ஆர்டர் உங்களை நோக்கி நகர்ந்தபோது எங்கள் குழு எடுத்த புகைப்படங்கள்.',
       'consumer.proof.collected': 'பண்ணையிலிருந்து சேகரிக்கப்பட்டது',
       'consumer.proof.delivered': 'உங்களிடம் வழங்கப்பட்டது',
       'consumer.proof.viewLocation': 'இருப்பிடத்தைக் காண்க',
@@ -3761,10 +3735,8 @@ export const resources = {
       'consumer.order.confirmReceived': 'பெற்றதை உறுதிசெய்',
       'consumer.order.confirming': 'உறுதிசெய்கிறது…',
       'consumer.order.otpTitle': 'டெலிவரி குறியீடு',
-      'consumer.order.otpHelp':
-        'உங்கள் ஆர்டரை உறுதிப்படுத்த இந்தக் குறியீட்டை டெலிவரி முகவரிடம் பகிரவும்.',
-      'consumer.order.confirmedThanks':
-        'வழங்கல் உறுதிசெய்யப்பட்டது — இப்போது உங்கள் பொருட்களை மதிப்பிடலாம்.',
+      'consumer.order.otpHelp': 'உங்கள் ஆர்டரை உறுதிப்படுத்த இந்தக் குறியீட்டை டெலிவரி முகவரிடம் பகிரவும்.',
+      'consumer.order.confirmedThanks': 'வழங்கல் உறுதிசெய்யப்பட்டது — இப்போது உங்கள் பொருட்களை மதிப்பிடலாம்.',
       'consumer.order.confirmFailed': 'வழங்கலை உறுதிசெய்ய முடியவில்லை',
       'consumer.order.downloadInvoice': 'விலைப்பட்டியலைப் பார்/அச்சிடு',
       'consumer.order.invoicePreparing': 'விலைப்பட்டியல் திறக்கிறது…',
@@ -3928,8 +3900,7 @@ export const resources = {
       'farmer.home.qa.profileSub': 'நேரம், வங்கி, விவரங்கள்',
       'farmer.home.listings.title': 'உங்கள் பட்டியல்கள்',
       'farmer.home.listings.all': 'அனைத்தையும் நிர்வகி',
-      'farmer.home.listings.empty':
-        'இன்னும் செயலில் பட்டியல்கள் இல்லை — முதல் பொருளைச் சேர்க்கவும்.',
+      'farmer.home.listings.empty': 'இன்னும் செயலில் பட்டியல்கள் இல்லை — முதல் பொருளைச் சேர்க்கவும்.',
       'farmer.supply.title': 'இன்றைய விநியோகத்தை உறுதி செய்',
       'farmer.supply.sub':
         'ஒவ்வொரு சந்தை நாளும் இன்றைய இருப்பை உள்ளிட்டு, முடிந்தால் புதிய புகைப்படம் எடுக்கவும். உங்கள் விலை நேற்றிலிருந்து தொடரும் — மாறியிருந்தால் மட்டும் திருத்தவும். பின்னர் உறுதி செய்தால் வாடிக்கையாளர்கள் உடனே ஆர்டர் செய்யலாம்.',
@@ -3955,8 +3926,7 @@ export const resources = {
       'farmer.supply.confirming': 'உறுதி செய்கிறது…',
       'farmer.supply.confirmed': '{{count}} பொருள் இன்றைய சந்தைக்கு உறுதி செய்யப்பட்டது.',
       'farmer.supply.someFailed': '{{count}} உறுதி செய்ய முடியவில்லை — மீண்டும் முயற்சிக்கவும்.',
-      'farmer.supply.needQtyPrice':
-        'குறைந்தது ஒரு பொருளுக்காவது இன்றைய அளவு மற்றும் விலையை உள்ளிடவும்.',
+      'farmer.supply.needQtyPrice': 'குறைந்தது ஒரு பொருளுக்காவது இன்றைய அளவு மற்றும் விலையை உள்ளிடவும்.',
       'farmer.supply.photoOptional': 'புகைப்படம் சேர் (விருப்பம்)',
       'farmer.supply.needToday': '{{count}} பொருட்களுக்கு இன்றைய அளவும் விலையும் தேவை.',
       'farmer.supply.noPhotoWarn':
@@ -3979,8 +3949,7 @@ export const resources = {
       'farmer.home.pop.awaitingEmpty': 'பணம் நிலுவையில் ஆர்டர்கள் இல்லை.',
       'farmer.home.pop.listings': 'செயலில் உள்ள பட்டியல்கள்',
       'farmer.home.pop.manage': 'பொருட்களை நிர்வகி →',
-      'farmer.home.noOrders':
-        'இன்னும் ஆர்டர்கள் இல்லை — வாடிக்கையாளர்கள் வாங்கும்போது உங்கள் டாஷ்போர்டு நிரம்பும்.',
+      'farmer.home.noOrders': 'இன்னும் ஆர்டர்கள் இல்லை — வாடிக்கையாளர்கள் வாங்கும்போது உங்கள் டாஷ்போர்டு நிரம்பும்.',
       'farmer.home.ins.title': 'நுண்ணறிவுகள்',
       'farmer.home.ins.earnings': 'வாராந்திர வருவாய்',
       'farmer.home.ins.earningsSub': 'வழங்கப்பட்ட வருவாய், கடந்த 8 வாரங்கள்',
@@ -4025,8 +3994,7 @@ export const resources = {
       'farmer.orders.rejMissed': 'நேரத்தில் ஏற்கப்படவில்லை — தானாக ரத்து',
       'farmer.orders.rejOther': 'வாடிக்கையாளர் அல்லது மருதம் ரத்து செய்தது',
       'farmer.orders.notEarned': 'வருமானம் இல்லை',
-      'farmer.orders.pickHint':
-        'ஏதாவது வழங்க முடியவில்லையா? அந்தப் பொருட்களை மட்டும் மறுக்க டிக் செய்யவும்.',
+      'farmer.orders.pickHint': 'ஏதாவது வழங்க முடியவில்லையா? அந்தப் பொருட்களை மட்டும் மறுக்க டிக் செய்யவும்.',
       'farmer.orders.pickAll': 'அனைத்து பொருட்களையும் தேர்ந்தெடு',
       'farmer.orders.pickItem': '{{name}} ஐ மறு',
       'farmer.orders.declinePickedAccept': '{{count}} பொருளை மறுத்து மீதியை ஏற்கவும்',
@@ -4062,8 +4030,7 @@ export const resources = {
       'farmer.public.on': 'பொது',
       'farmer.public.off': 'தனிப்பட்ட',
       'farmer.public.bio': 'உங்கள் கதை',
-      'farmer.public.bioPlaceholder':
-        'உங்கள் பண்ணை மற்றும் மருதத்துடன் உங்கள் வாழ்க்கை பற்றி ஓரிரு வாக்கியங்கள்…',
+      'farmer.public.bioPlaceholder': 'உங்கள் பண்ணை மற்றும் மருதத்துடன் உங்கள் வாழ்க்கை பற்றி ஓரிரு வாக்கியங்கள்…',
       'farmer.public.photo': 'புகைப்பட URL (விருப்பம்)',
       'farmer.public.photoHint': 'உங்கள் புகைப்படத்திற்கான https:// இணைப்பு. விருப்பம்.',
       'farmer.public.save': 'பொது சுயவிவரத்தைச் சேமி',
@@ -4142,8 +4109,7 @@ export const resources = {
       'admin.nav.attendance': 'கள அணி',
       'support.title': 'உதவி & ஆதரவு',
       'support.raise': 'ஆதரவைத் தொடர்புகொள்',
-      'support.blurb':
-        'ஆர்டர் அல்லது கணக்கில் சிக்கலா? எங்களுக்கு செய்தி அனுப்புங்கள், நாங்கள் உதவுகிறோம்.',
+      'support.blurb': 'ஆர்டர் அல்லது கணக்கில் சிக்கலா? எங்களுக்கு செய்தி அனுப்புங்கள், நாங்கள் உதவுகிறோம்.',
       'support.none': 'இதுவரை கோரிக்கைகள் இல்லை.',
       'support.reply': 'ஆதரவு',
       'support.raiseTitle': 'ஆதரவைத் தொடர்புகொள்',
@@ -4329,8 +4295,7 @@ export const resources = {
       'admin.ops.alerts.title': 'நடவடிக்கை பட்டியல்',
       'admin.ops.alerts.none': 'இப்போது கவனம் தேவைப்படுவது எதுவும் இல்லை.',
       'admin.ops.ph.title': 'இன்னும் இணைக்கப்படவில்லை',
-      'admin.ops.ph.sub':
-        'தரவு ஆதாரம் இல்லாத செயல்பாட்டு அளவீடுகள் — பூஜ்ஜியம் அல்ல, கோடு காட்டப்படுகிறது.',
+      'admin.ops.ph.sub': 'தரவு ஆதாரம் இல்லாத செயல்பாட்டு அளவீடுகள் — பூஜ்ஜியம் அல்ல, கோடு காட்டப்படுகிறது.',
 
       // ── Listing approvals ──
       'admin.nav.listings': 'பட்டியல் ஒப்புதல்கள்',
@@ -4389,8 +4354,7 @@ export const resources = {
         'ஒப்புதல் அளித்தால் விற்பனையாளர் விலை நிர்ணயித்து வாடிக்கையாளர்களுக்குக் காட்டலாம். இரு நிலையிலும் விற்பனையாளருக்கு மின்னஞ்சல் அனுப்பப்படும்.',
       'admin.lst.hint.active':
         'செயலிழக்கச் செய்தால் கடையிலிருந்து நீக்கி மீண்டும் பரிசீலனை வரிசைக்கு வரும். நிராகரிப்பு என்பது வேறு.',
-      'admin.lst.hint.rejected':
-        'நிராகரிப்பை மாற்றலாம் — ஒப்புதல் அளித்தால் விற்பனையாளர் விலை நிர்ணயிக்கலாம்.',
+      'admin.lst.hint.rejected': 'நிராகரிப்பை மாற்றலாம் — ஒப்புதல் அளித்தால் விற்பனையாளர் விலை நிர்ணயிக்கலாம்.',
       'admin.lst.confirm.approve':
         '{{seller}} அவர்களின் {{product}} ஒப்புதல் அளிக்கவா? கடையில் இடம்பெறும், விற்பனையாளருக்கு மின்னஞ்சல் செல்லும்.',
       'admin.lst.confirm.reject':
@@ -4519,16 +4483,14 @@ export const resources = {
       'admin.head.audit.logins': 'இன்றைய உள்நுழைவுகள்',
       'admin.head.audit.failedLogins': 'இன்றைய தோல்வியுற்ற உள்நுழைவுகள்',
       'admin.head.support.title': 'ஆதரவு மையம்',
-      'admin.head.support.sub':
-        'குழுவின் கவனம் தேவைப்படும் வாடிக்கையாளர் & விற்பனையாளர் டிக்கெட்டுகள்',
+      'admin.head.support.sub': 'குழுவின் கவனம் தேவைப்படும் வாடிக்கையாளர் & விற்பனையாளர் டிக்கெட்டுகள்',
       'admin.head.support.open': 'திறந்த டிக்கெட்டுகள்',
       'admin.head.support.inProgress': 'செயலில்',
       'admin.head.support.escalated': 'உயர்த்தப்பட்டவை (பழையவை)',
       'admin.head.alerts.title': 'நடவடிக்கை பட்டியல்',
       'admin.head.alerts.none': 'இப்போது கவனம் தேவைப்படுவது எதுவும் இல்லை.',
       'admin.head.ph.title': 'இன்னும் இணைக்கப்படவில்லை',
-      'admin.head.ph.sub':
-        'தரவு ஆதாரம் இல்லாத நிர்வாக அளவீடுகள் — பூஜ்ஜியம் அல்ல, கோடு காட்டப்படுகிறது.',
+      'admin.head.ph.sub': 'தரவு ஆதாரம் இல்லாத நிர்வாக அளவீடுகள் — பூஜ்ஜியம் அல்ல, கோடு காட்டப்படுகிறது.',
 
       // ── Field dashboard (VCO / விநியோக முகவர்) ──
       'agent.field.vco.title': 'என் கிராமம் — {{village}}',
@@ -4564,8 +4526,7 @@ export const resources = {
       'admin.exec.districts.rank': 'மாவட்ட தரவரிசை',
       'admin.exec.districts.tnOnly':
         'வரைபடம் தமிழ்நாட்டை மட்டும் காட்டுகிறது. தரவரிசை நாங்கள் விற்கும் அனைத்து மாவட்டங்களையும் பட்டியலிடுகிறது.',
-      'admin.exec.districts.mapUnavailable':
-        'வரைபடம் கிடைக்கவில்லை — மாவட்ட தரவரிசையைப் பாருங்கள்.',
+      'admin.exec.districts.mapUnavailable': 'வரைபடம் கிடைக்கவில்லை — மாவட்ட தரவரிசையைப் பாருங்கள்.',
       'admin.exec.districts.none': 'இதுவரை எந்த மாவட்டத்திலும் விற்பனை இல்லை.',
       'admin.exec.legend.performing': 'சிறப்பாக',
       'admin.exec.legend.moderate': 'மிதமாக',
@@ -4726,8 +4687,7 @@ export const resources = {
       'admin.hubDash.ph.sub': 'தரவு ஆதாரம் தேவைப்படும் மைய அளவீடுகள்.',
       'admin.hubs.subtitle':
         'மாவட்டத்தின் முதன்மை மையமும் அதன் தாலுகா மையங்களும். ஹப் மேலாளரை நியமித்து ஒவ்வொரு மையத்தின் இடத்தை அமைக்கவும்.',
-      'admin.hubs.subtitleOwn':
-        'நீங்கள் நிர்வகிக்கும் மையம். அதன் அலுவலக முகவரியையும் இடத்தையும் அமைக்கவும்.',
+      'admin.hubs.subtitleOwn': 'நீங்கள் நிர்வகிக்கும் மையம். அதன் அலுவலக முகவரியையும் இடத்தையும் அமைக்கவும்.',
       'admin.hubs.name': 'மைய பெயர்',
       'admin.hubs.type': 'வகை',
       'admin.hubs.mainHub': 'முதன்மை மையம் (மாவட்டம்)',
@@ -4765,8 +4725,7 @@ export const resources = {
       'admin.hubs.hasHub': 'மையம் உள்ளது',
       'admin.hubs.nameLabel': 'மைய பெயர்',
       'admin.hubs.nameOptional': 'மைய பெயர் (விருப்பம்)',
-      'admin.hubs.allTaluksHaveHubs':
-        'இந்த மாவட்டத்தில் ஒவ்வொரு தாலுகாவிற்கும் ஏற்கனவே மையம் உள்ளது.',
+      'admin.hubs.allTaluksHaveHubs': 'இந்த மாவட்டத்தில் ஒவ்வொரு தாலுகாவிற்கும் ஏற்கனவே மையம் உள்ளது.',
       'admin.hubs.incharge': 'பொறுப்பான ஹப் இன்சார்ஜ்',
       'admin.hubs.unassigned': 'நியமிக்கப்படவில்லை',
       'admin.hubs.noIncharge': '— நியமிக்கப்படவில்லை —',
@@ -4817,8 +4776,7 @@ export const resources = {
       'admin.hub.deliveryVillage': 'விநியோக கிராமம்',
       'admin.hub.matched':
         '{{count}} விநியோக முகவர்(கள்) இந்தக் கிராமத்தைக் கவனிக்கிறார்கள் — தானாகத் தேர்ந்தெடுக்கப்பட்டது.',
-      'admin.hub.noMatch':
-        'இந்தக் கிராமத்திற்கு முகவர் யாரும் இல்லை. கைமுறையாகத் தேர்ந்தெடுக்கவும்.',
+      'admin.hub.noMatch': 'இந்தக் கிராமத்திற்கு முகவர் யாரும் இல்லை. கைமுறையாகத் தேர்ந்தெடுக்கவும்.',
       'admin.hub.agent': 'விநியோக முகவர்',
       'admin.hub.covers': '{{village}}-ஐக் கவனிக்கிறார்',
       'admin.hub.otherAgents': 'மற்ற முகவர்கள்',
@@ -4850,8 +4808,7 @@ export const resources = {
       'admin.profile.employee': 'ஊழியர் விவரங்கள்',
       'admin.profile.employeeNote':
         'தலைமை அலுவலகத்தால் பராமரிக்கப்படுகிறது. படிக்க மட்டும் — திருத்தங்களுக்கு HO-ஐத் தொடர்பு கொள்ளவும்.',
-      'admin.profile.employeePartial':
-        'முழு ஊழியர் பதிவு நிரந்தர ஊழியர்களுக்கு மட்டும் பொருந்தும்.',
+      'admin.profile.employeePartial': 'முழு ஊழியர் பதிவு நிரந்தர ஊழியர்களுக்கு மட்டும் பொருந்தும்.',
       'admin.profile.empNo': 'ஊழியர் எண்',
       'admin.profile.employmentType': 'பணி வகை',
       'admin.users.history': 'வரலாறு',
@@ -5073,8 +5030,7 @@ export const resources = {
       'admin.pay.view': 'பார்',
       'admin.pay.run': 'தீர்வை இயக்கு',
       'admin.pay.running': 'இயங்குகிறது…',
-      'admin.pay.settled':
-        'தீர்வைத் தொகுப்பு உருவாக்கப்பட்டது — {{count}} கொடுப்பனவு(கள்) வரிசையில்.',
+      'admin.pay.settled': 'தீர்வைத் தொகுப்பு உருவாக்கப்பட்டது — {{count}} கொடுப்பனவு(கள்) வரிசையில்.',
       'admin.pay.farmer': 'விவசாயி',
       'admin.pay.name': 'பெயர்',
       'admin.pay.phone': 'தொலைபேசி',
@@ -5116,8 +5072,7 @@ export const resources = {
       'admin.emp.designationHint': 'தேர்ந்தெடுத்த துறையின்படி வடிகட்டப்பட்டது.',
       'admin.emp.department': 'துறை',
       'admin.emp.band': 'பணி நிலை',
-      'admin.emp.bandHint':
-        'பதவியிலிருந்து தானாக நிரப்பப்படும் — விதிவிலக்குகளுக்குத் திருத்தலாம்.',
+      'admin.emp.bandHint': 'பதவியிலிருந்து தானாக நிரப்பப்படும் — விதிவிலக்குகளுக்குத் திருத்தலாம்.',
       'admin.emp.workDistrict': 'பணி மாவட்டம்',
       'admin.emp.approvalCol': 'ஒப்புதல்',
       'admin.emp.addedOn': 'சேர்த்த நாள்',
@@ -5162,8 +5117,7 @@ export const resources = {
       'admin.emp.login.failed': 'உள்நுழைவை உருவாக்க முடியவில்லை',
       'admin.emp.login.hint':
         'உள்நுழைவு பங்கு பதவியிலிருந்து ({{role}}) அமைக்கப்படுகிறது. அவர்கள் தங்கள் தொலைபேசி ({{phone}}) அல்லது ஊழியர் ஐடி ({{empId}}) மூலம் உள்நுழைவார்கள். பகிர ஒரு தொடக்க கடவுச்சொல்லை அமைக்கவும் — ஊழியர் முதல் உள்நுழைவுக்குப் பிறகு அதை மாற்றலாம்.',
-      'admin.emp.approveHint':
-        'அங்கீகரித்தால் ஊழியர் ஐடி (MA…/CE…) வழங்கப்பட்டு பதிவு செயலில் இருக்கும்.',
+      'admin.emp.approveHint': 'அங்கீகரித்தால் ஊழியர் ஐடி (MA…/CE…) வழங்கப்பட்டு பதிவு செயலில் இருக்கும்.',
       'admin.emp.approve': 'அங்கீகரி',
       'admin.emp.reject': 'நிராகரி',
       'admin.emp.rejectionReason': 'நிராகரிப்புக் காரணம்',
@@ -5221,8 +5175,7 @@ export const resources = {
       'admin.emp.selectMgr': 'தேர்ந்தெடு…',
       'admin.emp.clear': 'அழி',
       'admin.emp.trustTitle': 'ஒப்புதல் அதிகாரம் (துவக்கம்)',
-      'admin.emp.bodFull':
-        'இயக்குநர் குழு — நம்பிக்கையின் மூலம்; எச்.ஆர் நிர்வாகிகளை அங்கீகரிக்கிறார்',
+      'admin.emp.bodFull': 'இயக்குநர் குழு — நம்பிக்கையின் மூலம்; எச்.ஆர் நிர்வாகிகளை அங்கீகரிக்கிறார்',
       'admin.emp.hrFull': 'எச்.ஆர் நிர்வாகி — மற்ற அனைத்து ஊழியர் கோரிக்கைகளையும் அங்கீகரிக்கலாம்',
       'admin.emp.trustNote':
         'இந்தப் பங்குகள் தானாக அங்கீகரிக்கப்படும் — ஊழியர் ஐடி உடனடியாக வழங்கப்படும். மற்றவர்களுக்கு எச்.ஆர் ஒப்புதல் தேவை.',
@@ -5231,8 +5184,7 @@ export const resources = {
       'admin.emp.st.inactive': 'செயலற்றது',
       'admin.emp.notes': 'குறிப்புகள்',
       'admin.emp.mgrPicker': 'அறிக்கை மேலாளரைத் தேர்ந்தெடு',
-      'admin.emp.mgrNeedUnit':
-        'அதே பணி மாவட்டம் & துறையில் உள்ள மேலாளர்களில் இருந்து தேர்ந்தெடுக்கவும்.',
+      'admin.emp.mgrNeedUnit': 'அதே பணி மாவட்டம் & துறையில் உள்ள மேலாளர்களில் இருந்து தேர்ந்தெடுக்கவும்.',
       'admin.emp.mgrSearch': 'மேலாளர்களைத் தேடு…',
       'admin.emp.mgrNone':
         'இந்த மாவட்டம் & துறையில் மேலாளர்கள் இல்லை. ஒரு ஊழியரை மேலாளராகக் குறிக்கவும் (பணி மாவட்டம் + துறையுடன்).',
