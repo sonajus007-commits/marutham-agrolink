@@ -13,7 +13,7 @@
     "@marutham/tokens": "workspace:*",
     "@sentry/nextjs": "^11.30.0",
     "@serwist/next": "^9.6.0",
-    "framer-motion": "^14.9.0",
+    "framer-motion": "^15.0.4",
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
