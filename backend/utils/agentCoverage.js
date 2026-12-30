@@ -60,7 +60,35 @@ function orderDeliveryTarget(order) {
   };
 }
 
-// The accountability rule. Returns:
+// On the hub route the parcel changes hands at the destination hub, which may be in
+// another district from the seller. From then on it is the CUSTOMER's end that matters.
+// Before that (and on the direct route) an agent collects from the village, so the
+// seller's district still rules. orders.district is always the seller's.
+const LAST_MILE_STATUSES = ['In Transit', 'At Hub', 'Picked Up', 'Out for Delivery'];
+function isHubLastMile(order) {
+  return order.route === 'hub' && LAST_MILE_STATUSES.includes(order.status);
+}
+
+/**
+ * The district an agent for this order must work in. Older orders carry no district in
+ * delivery_address, so the destination hub's district answers for them. Throws on a
+ * failed read: falling back to the seller's district would refuse the right agent.
+ */
+async function agentDistrictFor(db, order) {
+  if (!isHubLastMile(order)) return order.district || null;
+  const da = order.delivery_address;
+  const stated = da && typeof da === 'object' ? String(da.district || '').trim() : '';
+  if (stated) return stated;
+  if (order.delivery_hub_id) {
+    const { data: hub, error } = await db
+      .from('hubs').select('district').eq('id', order.delivery_hub_id).maybeSingle();
+    if (error) throw new Error(`Destination hub lookup failed: ${error.message}`);
+    if (hub && hub.district) return hub.district;
+  }
+  return order.district || null;
+}
+
+// The accountability rule. `district` is agentDistrictFor's answer. Returns:
 //   { ok: true }                              — the agent may take this order
 //   { ok: false, reason, agentRegion, orderRegion } — with a machine-readable
 //     reason ('role' | 'district' | 'coverage') the caller turns into a message.
@@ -68,20 +96,20 @@ function orderDeliveryTarget(order) {
 // `force` is NOT decided here — a caller with the authority may override a
 // false result and log it. This function only reports whether the pairing is
 // clean.
-function agentServesOrder(agent, order) {
+function agentServesOrder(agent, order, district = order.district) {
   if (!isDeliveryAgent(agent) && !isDeliveryVCO(agent)) {
     return { ok: false, reason: 'role' };
   }
 
   const agentDistrict = norm(agent.district);
-  const orderDistrict = norm(order.district);
+  const orderDistrict = norm(district);
   // District is the regional boundary. Block only when both are known and differ.
   if (agentDistrict && orderDistrict && agentDistrict !== orderDistrict) {
     return {
       ok: false,
       reason: 'district',
       agentRegion: agent.district,
-      orderRegion: order.district,
+      orderRegion: district,
     };
   }
 
@@ -103,7 +131,7 @@ function agentServesOrder(agent, order) {
           ok: false,
           reason: 'coverage',
           agentRegion: agent.district || null,
-          orderRegion: [village, order.district].filter(Boolean).join(', ') || null,
+          orderRegion: [village, district].filter(Boolean).join(', ') || null,
         };
       }
     }
@@ -127,6 +155,8 @@ function coverageBlockMessage(agentName, result) {
 module.exports = {
   coversLocation,
   orderDeliveryTarget,
+  isHubLastMile,
+  agentDistrictFor,
   agentServesOrder,
   coverageBlockMessage,
   isDeliveryAgent,

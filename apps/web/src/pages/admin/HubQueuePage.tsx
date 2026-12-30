@@ -54,7 +54,8 @@ export function HubQueuePage() {
   // already scoped to their own hub server-side (the bar is hidden for them);
   // Head Office sees every hub and can drill into one district here.
   const { inGeoScope } = useAdminGeo();
-  const scoped = orders.filter((o) => inGeoScope(o.district));
+  // Either end counts: a hub works parcels bound for it from another district too.
+  const scoped = orders.filter((o) => inGeoScope(o.district) || inGeoScope(o.delivery_district));
   const { arriving, ready } = groupHubQueue(scoped);
 
   /** Accepting a parcel into the hub is a scan; its STATUS (In Transit) is what
@@ -188,6 +189,18 @@ function HubCard({
   const { t, i18n } = useTranslation();
   const bg = tone === 'arriving' ? 'var(--warning-bg)' : 'var(--success-bg)';
   const fg = tone === 'arriving' ? 'var(--warning-fg)' : 'var(--success-fg)';
+  // From → to, naming the districts only when the parcel crosses between two.
+  const crosses = !!order.delivery_district && order.delivery_district !== order.district;
+  const place = (village?: string | null, district?: string | null) =>
+    [village, crosses ? district : null].filter(Boolean).join(', ');
+  const route = [
+    ...new Set([
+      place(order.village, order.district),
+      place(order.delivery_village, order.delivery_district),
+    ]),
+  ]
+    .filter(Boolean)
+    .join(' → ');
 
   return (
     <Card>
@@ -227,7 +240,7 @@ function HubCard({
         {toneLabel}
       </span>
 
-      {order.village ? <div className="mb-3 text-2xs text-fg-muted">📍 {order.village}</div> : null}
+      {route ? <div className="mb-3 text-2xs text-fg-muted">📍 {route}</div> : null}
       {typeof order.item_count === 'number' ? (
         <div className="mb-3 text-2xs text-fg-muted">
           {t('admin.hub.items', { count: order.item_count })}

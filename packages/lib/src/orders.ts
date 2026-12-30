@@ -91,6 +91,10 @@ export interface Order {
   village?: string;
   /** Delivery district — returned by the admin orders list; used to geo-filter. */
   district?: string | null;
+  /** The customer's district, from the delivery address. Differs from `district` (the
+   *  seller's) on an inter-district parcel; null on older orders. */
+  delivery_district?: string | null;
+  delivery_village?: string | null;
   created_at?: string;
   delivered_at?: string | null;
   /**

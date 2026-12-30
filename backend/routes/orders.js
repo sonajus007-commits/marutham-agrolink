@@ -734,7 +734,7 @@ router.get('/', async (req, res) => {
 
   // agent_id … delivery_hub_id: agent accept/decline + the hub-route collection agent
   // (migration 070). One literal on purpose — db:check-embeds resolves it statically.
-  const COLUMNS = 'id, code, consumer_name, district, village, delivery_village, total, status, stage, route, pay_method, pay_status, created_at, agent_name, dest_lat, dest_lng, delivery_attempts, cancel_reason, accept_deadline, partially_accepted, agent_id, agent_assign_status, agent_accept_deadline, collection_agent_id, collection_agent_name, collection_assign_status, collection_accept_deadline, delivery_hub_id';
+  const COLUMNS = 'id, code, consumer_name, district, village, delivery_village, total, status, stage, route, pay_method, pay_status, created_at, agent_name, dest_lat, dest_lng, delivery_attempts, cancel_reason, accept_deadline, partially_accepted, agent_id, agent_assign_status, agent_accept_deadline, collection_agent_id, collection_agent_name, collection_assign_status, collection_accept_deadline, delivery_hub_id, delivery_district:delivery_address->>district';
 
   /* Consumers also get a line-item count, for the dashboard's Recent Orders table.
    * It is an EMBEDDED AGGREGATE rather than a second fetch-and-group (the shape the
@@ -807,7 +807,9 @@ router.get('/', async (req, res) => {
      * order or every split total counts twice. `?parts=1` lets a management role
      * drop into the parcel view to trace a split order's legs. */
     const LOGISTICS_ROLES = ['VCO', 'Delivery Agent', 'Hub Incharge', 'Hub Manager'];
-    const wantsParcels = LOGISTICS_ROLES.includes(role) || req.query.parts === '1';
+    // The hub queue (?route=hub) is parcels for everyone: a hub handles the legs of a
+    // split order one by one, and the container itself is never on the hub route.
+    const wantsParcels = LOGISTICS_ROLES.includes(role) || req.query.parts === '1' || route === 'hub';
 
     if (role === 'VCO') {
       // The VCO's collection queue. Responsibility is HUB-based: every order whose
@@ -837,11 +839,21 @@ router.get('/', async (req, res) => {
       if (role === 'Hub Manager' && hubs.length) {
         const list = hubs.join(',');
         query = query.or(`pickup_hub_id.in.(${list}),delivery_hub_id.in.(${list})`);
-      } else if (hubs.length && role === 'Hub Incharge') {
-        const dist = String(u.district_assign || u.district || '').replace(/"/g, '');
-        query = query.or(`district.eq."${dist}",delivery_hub_id.eq.${hubs[0]}`);
       } else {
-        query = query.eq('district', u.district_assign || u.district);
+        const home = u.district_assign || u.district;
+        const dist = String(home || '').replace(/"/g, '');
+        const bound = `delivery_address->>district.eq."${dist}"`;
+        if (hubs.length && role === 'Hub Incharge') {
+          // Their hub's parcels, plus any bound for the district that no hub was named for.
+          query = query.or(`district.eq."${dist}",delivery_hub_id.eq.${hubs[0]},and(delivery_hub_id.is.null,${bound})`);
+        } else if (dist && (role !== 'District Manager' || route === 'hub')) {
+          // No hub on record, or a District Manager working the hub queue: the district
+          // stands in for the hub. Other District Manager lists carry money, which stays
+          // with the seller's district.
+          query = query.or(`district.eq."${dist}",${bound}`);
+        } else {
+          query = query.eq('district', home);
+        }
       }
       if (village) query = query.eq('village', village);
 

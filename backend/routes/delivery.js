@@ -7,7 +7,7 @@ const { SPLIT_ROUTE } = require('../utils/orderSplit');
 const { rollupToParent } = require('../utils/orderRollup');
 const { geocodeAddress, geocodingEnabled } = require('../utils/geocode');
 const { suggestDeliveryHubs } = require('../utils/hubSuggest');
-const { agentServesOrder, coverageBlockMessage } = require('../utils/agentCoverage');
+const { agentServesOrder, agentDistrictFor, coverageBlockMessage } = require('../utils/agentCoverage');
 const { notify, notifyMany } = require('../utils/notifications');
 const { bumpFulfilled } = require('../utils/reliability');
 const { notifyCollectionParties } = require('../utils/collectionNotify');
@@ -829,7 +829,14 @@ async function loadAssignableAgent(agentId, order, leg, assigner) {
   if (leg === 'collection' && agent.admin_role !== 'Delivery Agent') {
     return { status: 400, body: { error: `${fullName(agent)} is not a Delivery Agent.`, reason: 'role' } };
   }
-  return { agent, serves: agentServesOrder(agent, order) };
+  let district;
+  try {
+    district = await agentDistrictFor(supabase, order);
+  } catch (e) {
+    console.error(`Order ${order.id}: agent district lookup failed:`, e.message);
+    return { status: 500, body: { error: 'Could not check the delivery area. Please try again.' } };
+  }
+  return { agent, serves: agentServesOrder(agent, order, district) };
 }
 
 router.post('/:id/scan', async (req, res) => {
@@ -1767,7 +1774,17 @@ router.get('/:id/eligible-agents', async (req, res) => {
       : order.village || null;
   const taluk = (da.taluk || '').trim() || null;
 
-  // The candidate pool in the order's district — the manual-fallback list.
+  // The district the agent works in: the customer's once the parcel is hub-bound (it can
+  // differ from the seller's), else the seller's. Same rule as POST /assign.
+  let poolDistrict;
+  try {
+    poolDistrict = await agentDistrictFor(supabase, order);
+  } catch (e) {
+    console.error(`Order ${order.id}: agent district lookup failed:`, e.message);
+    return res.status(500).json({ error: 'Could not check the delivery area. Please try again.' });
+  }
+
+  // The candidate pool in that district — the manual-fallback list.
   // Collection legs are worked by Delivery Agents. Last-mile (delivery) legs add
   // VCOs flagged can_deliver, so a VCO can take a nearby doorstep drop; they're
   // narrowed to their own coverage further down (a VCO is never a district-wide
@@ -1781,7 +1798,7 @@ router.get('/:id/eligible-agents', async (req, res) => {
     )
     .eq('role', 'admin')
     .is('deleted_at', null)          // removed agents are not offered for assignment
-    .eq('district', order.district)
+    .eq('district', poolDistrict)
     .eq('status', 'active');
   poolQuery =
     leg === 'delivery'
