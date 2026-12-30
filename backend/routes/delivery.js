@@ -7,7 +7,7 @@ const { SPLIT_ROUTE } = require('../utils/orderSplit');
 const { rollupToParent } = require('../utils/orderRollup');
 const { geocodeAddress, geocodingEnabled } = require('../utils/geocode');
 const { suggestDeliveryHubs } = require('../utils/hubSuggest');
-const { agentServesOrder, agentDistrictFor, coverageBlockMessage } = require('../utils/agentCoverage');
+const { agentServesOrder, agentDistrictFor, isHubLastMile, coverageBlockMessage } = require('../utils/agentCoverage');
 const { notify, notifyMany } = require('../utils/notifications');
 const { bumpFulfilled } = require('../utils/reliability');
 const { notifyCollectionParties } = require('../utils/collectionNotify');
@@ -126,6 +126,20 @@ async function refuseOutOfScope(req, res, order) {
     return true;
   }
   res.status(403).json({ error: 'This order is outside your area.' });
+  return true;
+}
+
+// Answer 403 when a parcel belongs to another hub; true when it did. Custody goes with the
+// hub the parcel is bound for, not with everyone in its district.
+async function refuseOtherHub(req, res, order) {
+  try {
+    if (await hubMayReceive(supabase, req.user, order)) return false;
+  } catch (e) {
+    console.error(`Order ${order.id}: hub check failed:`, e.message);
+    res.status(500).json({ error: 'Could not verify your hub. Please try again.' });
+    return true;
+  }
+  res.status(403).json({ error: 'This parcel is bound for a different hub.' });
   return true;
 }
 
@@ -1084,17 +1098,7 @@ router.post('/:id/scan', async (req, res) => {
     if (!isHubStaff(adminRole)) {
       return res.status(403).json({ error: 'Only the Hub Incharge or senior admins can receive orders at the hub.' });
     }
-    // Custody belongs to the hub the parcel is bound for.
-    let mayReceive;
-    try {
-      mayReceive = await hubMayReceive(supabase, u, order);
-    } catch (e) {
-      console.error(`Order ${order.id}: hub check failed:`, e.message);
-      return res.status(500).json({ error: 'Could not verify your hub. Please try again.' });
-    }
-    if (!mayReceive) {
-      return res.status(403).json({ error: 'This parcel is bound for a different hub.' });
-    }
+    if (await refuseOtherHub(req, res, order)) return;
     result = await advanceStage(order, `Hub ${req.user.fname}`);
     // The custody handover, on the record: who brought it in, who received it.
     if (!result.error && !result.conflict && order.collection_agent_name) {
@@ -1114,6 +1118,7 @@ router.post('/:id/scan', async (req, res) => {
     if (!isAgent && !isHubStaff(adminRole)) {
       return res.status(403).json({ error: 'Only the assigned Delivery Agent or hub staff can pick up from the hub.' });
     }
+    if (!isAgent && (await refuseOtherHub(req, res, order))) return;
     // Guard the assignment: once a hub names an agent, another agent walking past
     // must not be able to take the parcel off them.
     if (isAgent && order.agent_id && order.agent_id !== u.id) {
@@ -1583,6 +1588,8 @@ router.post('/:id/assign', async (req, res) => {
     return res.status(403).json({ error: 'Delivery assignment permission required to assign agents.' });
   }
   if (await refuseOutOfScope(req, res, order)) return;
+  // Once hub-bound, only the hub the parcel is going to names the last-mile agent.
+  if (isHubLastMile(order) && (await refuseOtherHub(req, res, order))) return;
 
   const r = await loadAssignableAgent(agent_id, order, leg, req.user);
   if (r.status) return res.status(r.status).json(r.body);

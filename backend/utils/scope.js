@@ -59,10 +59,15 @@ async function regionDistricts(db, user) {
   return [...new Set((data || []).map((l) => l.district))];
 }
 
-/** The hubs a Hub Manager runs: hubs.hub_manager_id, plus their own users.hub_id. */
+// The Hubs page names a hub's staff on the hub row, which does not touch users.hub_id, so
+// the two can disagree. Someone named on a hub runs it, whatever their own row says.
+const HUB_STAFF_COLUMN = { 'Hub Manager': 'hub_manager_id', 'Hub Incharge': 'hub_incharge_id' };
+
+/** The hubs a Hub Manager or Hub Incharge runs: named on the hub, plus their users.hub_id. */
 async function managedHubIds(db, user) {
-  if (user.admin_role !== 'Hub Manager') return user.hub_id ? [user.hub_id] : [];
-  const { data, error } = await db.from('hubs').select('id').eq('hub_manager_id', user.id);
+  const column = HUB_STAFF_COLUMN[user.admin_role];
+  if (!column) return user.hub_id ? [user.hub_id] : [];
+  const { data, error } = await db.from('hubs').select('id').eq(column, user.id);
   if (error) throw new Error(`Managed hub lookup failed: ${error.message}`);
   return [...new Set([...(data || []).map((h) => h.id), ...(user.hub_id ? [user.hub_id] : [])])];
 }
@@ -113,10 +118,9 @@ async function orderInScope(db, user, order) {
   }
 
   if (DISTRICT_ROLES.has(role)) {
-    if (user.hub_id && (order.pickup_hub_id === user.hub_id || order.delivery_hub_id === user.hub_id)) {
-      return true;
-    }
-    return orderTouchesDistrict(order, homeDistrict(user));
+    if (orderTouchesDistrict(order, homeDistrict(user))) return true;
+    const hubs = await managedHubIds(db, user);
+    return hubs.includes(order.pickup_hub_id) || hubs.includes(order.delivery_hub_id);
   }
 
   if (REGION_ROLES.has(role)) {
@@ -129,9 +133,10 @@ async function orderInScope(db, user, order) {
 }
 
 /**
- * May this hub staffer book a parcel INTO a hub? Stricter than orderInScope: custody
- * belongs to the receiving hub, so an Incharge of hub A cannot accept a parcel bound
- * for hub B even in the same district.
+ * May this hub staffer handle a parcel AT a hub: book it in, or name its last-mile agent?
+ * Stricter than orderInScope: custody belongs to the receiving hub, so an Incharge of hub
+ * A cannot act on a parcel bound for hub B even in the same district. hubQueueFilter is
+ * the same rule as a list filter; change them together.
  */
 async function hubMayReceive(db, user, order) {
   if (COMPANY_WIDE_ROLES.has(user.admin_role) || REGION_ROLES.has(user.admin_role)) {
@@ -141,6 +146,21 @@ async function hubMayReceive(db, user, order) {
   const hubs = await managedHubIds(db, user);
   if (hubs.length && order.delivery_hub_id) return hubs.includes(order.delivery_hub_id);
   return orderTouchesDistrict(order, homeDistrict(user));
+}
+
+/**
+ * PostgREST .or() terms for the hub queue of someone who runs `hubs`: parcels bound for
+ * those hubs, plus parcels no hub was named for that start or end in their district.
+ */
+function hubQueueFilter(user, hubs) {
+  const terms = [`delivery_hub_id.in.(${hubs.join(',')})`];
+  const district = String(homeDistrict(user) || '').replace(/"/g, '');
+  if (district) {
+    terms.push(
+      `and(delivery_hub_id.is.null,or(district.eq."${district}",delivery_address->>district.eq."${district}"))`,
+    );
+  }
+  return terms.join(',');
 }
 
 /** Narrow a `users` query to the staffer's geography. Company-wide roles pass through. */
@@ -180,6 +200,7 @@ module.exports = {
   homeDistrict,
   orderInScope,
   hubMayReceive,
+  hubQueueFilter,
   regionDistricts,
   managedHubIds,
   scopeUsersQuery,

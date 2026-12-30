@@ -26,7 +26,7 @@ const { computeAcceptDeadline } = require('../utils/acceptWindow');
 const { declineWholeParcel } = require('../utils/declineOrder');
 const { distanceKm, deliveryCharge, addressPin, sameText } = require('../utils/deliveryFee');
 
-const { orderInScope, regionDistricts, managedHubIds } = require('../utils/scope');
+const { orderInScope, regionDistricts, managedHubIds, hubQueueFilter } = require('../utils/scope');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -836,7 +836,10 @@ router.get('/', async (req, res) => {
         console.error('GET /orders hub scope failed:', e.message);
         return res.status(500).json({ error: 'Could not fetch orders.' });
       }
-      if (role === 'Hub Manager' && hubs.length) {
+      if (route === 'hub' && hubs.length && role !== 'District Manager') {
+        // The hub queue: what this hub may actually check in and hand over (HUB-02).
+        query = query.or(hubQueueFilter(u, hubs));
+      } else if (role === 'Hub Manager' && hubs.length) {
         const list = hubs.join(',');
         query = query.or(`pickup_hub_id.in.(${list}),delivery_hub_id.in.(${list})`);
       } else {
@@ -844,8 +847,8 @@ router.get('/', async (req, res) => {
         const dist = String(home || '').replace(/"/g, '');
         const bound = `delivery_address->>district.eq."${dist}"`;
         if (hubs.length && role === 'Hub Incharge') {
-          // Their hub's parcels, plus any bound for the district that no hub was named for.
-          query = query.or(`district.eq."${dist}",delivery_hub_id.eq.${hubs[0]},and(delivery_hub_id.is.null,${bound})`);
+          // The wider Orders list: the district, plus anything bound for their hubs.
+          query = query.or(`district.eq."${dist}",delivery_hub_id.in.(${hubs.join(',')})`);
         } else if (dist && (role !== 'District Manager' || route === 'hub')) {
           // No hub on record, or a District Manager working the hub queue: the district
           // stands in for the hub. Other District Manager lists carry money, which stays
