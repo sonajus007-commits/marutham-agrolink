@@ -13,6 +13,7 @@ import {
   statusKey,
   type OrderDetail,
 } from '@marutham/lib';
+import { FieldContacts } from '../FieldContacts';
 
 export function OrderViewSheet({
   open,
@@ -85,6 +86,8 @@ function OrderViewBody({ data }: { data: OrderDetail }) {
           labelFor={(l) => t(statusKey(l), l)}
         />
       </div>
+
+      <FieldContacts contacts={o.contacts} card />
 
       {qr_svg ? (
         <div className="a-card" style={{ textAlign: 'center' }}>

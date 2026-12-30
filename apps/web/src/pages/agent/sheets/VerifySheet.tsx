@@ -18,6 +18,7 @@ import { PhotoCapture } from '../../../components/PhotoCapture';
 import { useAuth } from '../../../auth/AuthContext';
 import { getCurrentPosition } from '../../../native/geolocation';
 import { AgentPicker } from '../AgentPicker';
+import { FieldContacts } from '../FieldContacts';
 import { defaultAgentId } from '../agentPick';
 
 /** The verified quantity per line, keyed by order_items.id. Pre-filled with the
@@ -271,6 +272,7 @@ export function VerifySheet({
       ) : (
         <>
           {savedAt !== null ? <SavedCopyNote savedAt={savedAt} /> : null}
+          <FieldContacts contacts={order.contacts} card />
           <div className="a-card">
             <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--forest)' }}>
               {order.consumer_name || t('agent.consumer', 'Consumer')}

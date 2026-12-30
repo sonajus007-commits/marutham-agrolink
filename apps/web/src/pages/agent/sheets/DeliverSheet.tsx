@@ -13,6 +13,7 @@ import {
   fmtDate,
   payMethodKey,
   payStatusKey,
+  directionsUrl,
   resolveAddress,
   type OrderDetail,
   type AddressObject,
@@ -451,12 +452,7 @@ function DeliveryAddress({ order }: { order: OrderDetail['order'] }) {
   // Turn-by-turn to the door. Prefer the geocoded drop (dest_lat/lng, migration 042)
   // for a precise pin; fall back to the written address as a text query. Opens the
   // phone's maps app (Google Maps universal URL) — never blocks the delivery flow.
-  const hasCoords = order.dest_lat != null && order.dest_lng != null;
-  const navUrl = hasCoords
-    ? `https://www.google.com/maps/dir/?api=1&destination=${order.dest_lat},${order.dest_lng}`
-    : daText
-      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(daText)}`
-      : null;
+  const navUrl = directionsUrl(order.dest_lat, order.dest_lng, daText);
 
   return (
     <div className="a-card">

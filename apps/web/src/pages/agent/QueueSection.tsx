@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PaymentBadge } from '@marutham/ui';
 import { fmtMoney, pickupAssignment, resolveAddress, type Order } from '@marutham/lib';
+import { FieldContacts } from './FieldContacts';
 
 export type QueueAction = 'verify' | 'pickup' | 'transit' | 'deliver' | 'view';
 
@@ -100,6 +101,7 @@ function OrderCard({
           ) : null}
         </div>
       ) : null}
+      <FieldContacts contacts={order.contacts} />
       <div className="delv-card__meta">
         <div className="delv-card__pay">{fmtMoney(order.total)}</div>
         <PaymentBadge

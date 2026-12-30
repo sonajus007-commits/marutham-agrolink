@@ -26,6 +26,7 @@ const { computeAcceptDeadline } = require('../utils/acceptWindow');
 const { declineWholeParcel } = require('../utils/declineOrder');
 const { distanceKm, deliveryCharge, addressPin, sameText } = require('../utils/deliveryFee');
 
+const { attachFieldContacts } = require('../utils/fieldContacts');
 const { orderInScope, regionDistricts, managedHubIds, hubQueueFilter } = require('../utils/scope');
 
 const router = express.Router();
@@ -745,6 +746,10 @@ router.get('/', async (req, res) => {
    * for this, so no other role pays for the join. */
   const wantsItemCount = u.role === 'consumer';
 
+  // The field app shows who to collect from and where (utils/fieldContacts).
+  const wantsContacts = u.role === 'admin' && ['VCO', 'Delivery Agent'].includes(u.admin_role);
+  const CONTACT_COLUMNS = 'cancelled, seller_id, pickup_hub_id, agent_assigned_by, collection_assigned_by, verified_lat, verified_lng';
+
   /* A split order exists as a parent AND its children, so every list has to say
    * which of the two it wants or it double-counts:
    *   • CUSTOMER ORDERS (parents + unsplit) — `parent_order_id is null`. What the
@@ -762,7 +767,11 @@ router.get('/', async (req, res) => {
   // zero. res.json's money middleware converts it (paise → rupees) on the way out.
   let query = supabase
     .from('orders')
-    .select(wantsItemCount ? `${COLUMNS}, saved, order_items(count)` : COLUMNS)
+    .select(
+      wantsItemCount ? `${COLUMNS}, saved, order_items(count)`
+        : wantsContacts ? `${COLUMNS}, ${CONTACT_COLUMNS}`
+          : COLUMNS,
+    )
     .order('created_at', { ascending: false });
 
   if (u.role === 'consumer') {
@@ -907,6 +916,8 @@ router.get('/', async (req, res) => {
   let orders = farmerPayouts
     ? data.map(o => ({ ...o, farmer_payout: farmerPayouts[o.id] || 0 }))
     : data;
+
+  if (wantsContacts) await attachFieldContacts(supabase, u, orders);
 
   // Flatten the aggregate away: PostgREST hands it back as order_items: [{ count: n }],
   // and an order with no lines arrives as [] rather than a zero row. item_count is
@@ -1342,6 +1353,7 @@ router.get('/:id', async (req, res) => {
     });
   }
 
+  await attachFieldContacts(supabase, req.user, [order]);
   res.json({
     order,
     items,

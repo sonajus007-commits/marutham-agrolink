@@ -41,6 +41,25 @@ export interface OrderHistoryEntry {
   note?: string;
 }
 
+/** Someone (or a hub) a field worker has to reach. */
+export interface FieldContact {
+  kind: 'seller' | 'vco' | 'hub';
+  name: string | null;
+  phone: string | null;
+  address: AddressObject;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface OrderContacts {
+  /** VCO only: whose goods these are (older orders can hold several sellers). */
+  sellers?: FieldContact[];
+  /** Whoever carries this leg: who holds the parcel now. */
+  pickup?: FieldContact | null;
+  /** The agent carrying it to the hub: where to hand it over. */
+  drop_hub?: FieldContact | null;
+}
+
 export interface Order {
   id: string;
   status: string;
@@ -95,6 +114,9 @@ export interface Order {
    *  seller's) on an inter-district parcel; null on older orders. */
   delivery_district?: string | null;
   delivery_village?: string | null;
+  /** Who to collect from and where, for the VCO or agent working this parcel. Absent when
+   *  they need none; null when the server could not look it up. */
+  contacts?: OrderContacts | null;
   created_at?: string;
   delivered_at?: string | null;
   /**

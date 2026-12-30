@@ -336,7 +336,15 @@ export const api = {
   async prefetchOrders(orders: Order[]): Promise<void> {
     for (const o of orders) {
       const saved = cacheGet<OrderDetail>('order:' + o.id);
-      if (saved && saved.data.order?.status === o.status && saved.data.order?.stage === o.stage)
+      // The contacts can change with no status change (another agent or VCO named).
+      const same = (a: unknown, b: unknown) =>
+        JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      if (
+        saved &&
+        saved.data.order?.status === o.status &&
+        saved.data.order?.stage === o.stage &&
+        same(saved.data.order?.contacts, o.contacts)
+      )
         continue;
       try {
         cachePut('order:' + o.id, await apiFetch<OrderDetail>('GET', '/orders/' + o.id));

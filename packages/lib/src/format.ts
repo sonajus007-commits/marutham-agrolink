@@ -146,6 +146,17 @@ export function resolveAddress(da: string | AddressObject | null | undefined): s
   return typeof da === 'object' ? buildAddress(da) : da;
 }
 
+/** Turn-by-turn link for the phone's maps app: the pin when there is one, else the written
+ *  address, else null (nothing to navigate to). */
+export function directionsUrl(
+  lat: number | null | undefined,
+  lng: number | null | undefined,
+  address: string,
+): string | null {
+  const to = lat != null && lng != null ? `${lat},${lng}` : encodeURIComponent(address.trim());
+  return to ? `https://www.google.com/maps/dir/?api=1&destination=${to}` : null;
+}
+
 export function statusColor(status: string): string {
   return (statusPalette as Record<string, string>)[status] ?? statusFallback;
 }

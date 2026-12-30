@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@marutham/api-client';
 import { fmtMoney, minutesUntil, resolveAddress, type JobOffer } from '@marutham/lib';
 import { useToast } from '../../components/Toast';
+import { FieldContacts } from './FieldContacts';
 
 /* New jobs waiting for THIS agent to accept — top of the work tab. Accept locks the
  * job in; Decline (optional reason) hands it back to the VCO / hub to re-pick. The
@@ -90,6 +91,8 @@ function JobCard({ job, onChanged }: { job: JobOffer; onChanged: () => void }) {
       </div>
       <div className="delv-card__name">{task}</div>
       {job.leg !== 'collection' && addr ? <div className="delv-card__addr">{addr}</div> : null}
+      {/* Before the answer buttons: where it is decides whether they can take it. */}
+      <FieldContacts contacts={o.contacts} />
       <div className="delv-card__meta">
         <div className="delv-card__pay">{fmtMoney(o.total)}</div>
       </div>
