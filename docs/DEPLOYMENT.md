@@ -7,14 +7,14 @@ without the shop, the static `home.html` is served as the landing page.
 
 ## Prerequisites
 
-- **Node.js 20+**
-- **pnpm** via Corepack (`corepack enable`) — the monorepo uses it
+- **Node.js 26** (LTS)
+- **pnpm** via Corepack — Node 25+ no longer bundles Corepack, so install it first
 - A **Supabase project** (Postgres + PostgREST). One project is enough for UAT.
 
 ## 1. Install
 
 ```bash
-corepack enable
+npm install -g corepack@0.37.0 && corepack enable
 pnpm install --frozen-lockfile        # monorepo (frontend + shared packages)
 npm --prefix backend ci               # backend deps
 ```
@@ -135,7 +135,7 @@ account + secrets — Render can't be given the Supabase service key by anyone b
 - Set every required env var in the host's config, **not** in a committed file.
 - Set `NODE_ENV=production`, `CORS_ORIGINS` to the real frontend origin, and
   `TRUST_PROXY_HOPS` to match the host's proxy layer (most PaaS = 1).
-- Build: `corepack enable && pnpm install --frozen-lockfile && pnpm build && npm --prefix backend ci`
+- Build: `npm install -g corepack@0.37.0 && corepack enable && pnpm install --frozen-lockfile && pnpm build && npm --prefix backend ci`
 - Start: `node backend/server.js` (from the repo root — paths resolve from `__dirname`).
 - Run `npm run db:migrate` once per deploy that introduces a migration.
 - The process is stateless apart from the DB; it is safe to restart. It self-heals: an
