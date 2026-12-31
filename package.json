@@ -47,7 +47,11 @@
   },
   "pnpm": {
     "overrides": {
-      "rollup": "4.66.0"
+      "rollup": "4.66.0",
+      "rimraf>glob": "^15.0.20",
+      "workbox-build>glob": "^15.0.20",
+      "@joshwooding/vite-plugin-react-docgen-typescript>glob": "^15.0.20",
+      "@serwist/next>semver": "^7.8.6"
     }
   }
 }
