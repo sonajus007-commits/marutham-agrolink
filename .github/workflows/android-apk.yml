@@ -85,9 +85,56 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
+      # Handed to the sign job below. Gradle signed it with a throwaway key.
+      - name: Upload the APK for signing
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-build
+          path: apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # Signs with the permanent key, so a new APK installs over the old one. This is a
+  # separate job on purpose: the build job runs npm packages and a third-party
+  # action, and none of that code should ever be able to read the key.
+  sign:
+    name: sign
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned-build
+
+      - name: Sign with the permanent key and check the result
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # Public fingerprint of the key. A different one means phones would
+          # refuse the update, so the build fails instead.
+          EXPECTED_SHA256: 8ed74073f5888079f2d96f3a00d2322b2a5d4b8f875b76a801f0278c07151626
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets are missing"
+            exit 1
+          fi
+          trap 'rm -f "$RUNNER_TEMP/key.jks"' EXIT
+          (umask 077; printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks")
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias marutham \
+            --ks-pass env:KEYSTORE_PASSWORD --out marutham-agrolink-debug.apk app-debug.apk
+          "$tools/zipalign" -c -P 16 4 marutham-agrolink-debug.apk
+          certs="$("$tools/apksigner" verify --print-certs marutham-agrolink-debug.apk)"
+          echo "$certs"
+          [ "$(grep -c 'certificate SHA-256' <<<"$certs")" = 1 ]
+          grep -q "certificate SHA-256 digest: $EXPECTED_SHA256" <<<"$certs"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: marutham-agrolink-debug-apk
-          path: apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+          path: marutham-agrolink-debug.apk
           if-no-files-found: error

@@ -71,15 +71,13 @@ a dependency, so CI stays lean.
 Release builds are **signed only when `keystore.properties` is present** (otherwise
 the artifact is unsigned — fine for a local check, not uploadable to Play).
 
-1. Create a keystore once and **keep it safe** — losing it means you can never update
-   the app on Play:
-   ```bash
-   keytool -genkey -v -keystore apps/web/android/marutham-release.jks \
-           -keyalg RSA -keysize 2048 -validity 10000 -alias marutham
-   ```
-2. Copy `apps/web/android/keystore.properties.example` to
-   `apps/web/android/keystore.properties` and fill in the passwords/alias. Both the
-   `.jks` and `keystore.properties` are git-ignored — never commit them.
+1. The permanent key already exists (created 2026-12-31). It lives outside the repo in
+   `~/marutham-signing-key/` with its password; **keep a backup of that folder off the
+   laptop**. Losing it means no update can ever install over the existing app. Never
+   generate a second one.
+2. Copy that folder's `keystore.properties` to `apps/web/android/keystore.properties`.
+   Both files are git-ignored — never commit them. Local debug builds then use the
+   same key.
 3. Build:
    ```bash
    VITE_API_BASE_URL=https://YOUR_API_HOST/api pnpm --filter @marutham/web cap:sync
@@ -90,6 +88,14 @@ the artifact is unsigned — fine for a local check, not uploadable to Play).
 
 > ⚠ This dev box is thermally limited — a full Gradle release build is heavy. Prefer
 > a CI runner or a cooler machine for release builds.
+
+### APKs from GitHub Actions
+
+The **Android APK (debug)** workflow signs with the same key, in a separate `sign` job
+that runs no npm or third-party code. It needs two repository secrets,
+`ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, and fails if they are missing
+or the signature is not the expected one. APKs built before 2027 had random keys, so
+uninstall those once; later ones install over each other.
 
 ## Push notifications (deferred)
 
