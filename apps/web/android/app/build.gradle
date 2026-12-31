@@ -43,6 +43,13 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Same permanent key as CI's APKs, so a local build installs over them.
+            // Without keystore.properties Gradle falls back to its own debug key.
+            if (keystorePropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
