@@ -1,3 +1,29 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+
+# pnpm 11+ reads settings from here and ignores a "pnpm" field in package.json.
+overrides:
+  # 4.67+ needs AVX2 and crashes (SIGILL) on the dev laptop.
+  rollup: 4.66.0
+  # Security fixes. Sentry's bundler plugin must stay on glob 14: glob 15 breaks
+  # its source-map upload filter, so do not widen these to a plain `glob`.
+  rimraf>glob: ^15.0.20
+  workbox-build>glob: ^15.0.20
+  '@joshwooding/vite-plugin-react-docgen-typescript>glob': ^15.0.20
+  '@serwist/next>semver': ^7.8.6
+
+# Dependency install scripts are blocked unless listed here; an unlisted one fails
+# the install. Only esbuild's does useful work (it sets up its native binary).
+allowBuilds:
+  esbuild: true
+  '@firebase/util': false
+  protobufjs: false
+
+# pnpm rejects versions published less than a day ago (hijacked releases are
+# usually caught within hours). These exact versions were already on main when
+# pnpm 12 came in; the entries can go any time after 2027-01-01.
+minimumReleaseAgeExclude:
+  - framer-motion@15.1.0
+  - motion-dom@15.1.0
+  - lucide-react@1.98.0
