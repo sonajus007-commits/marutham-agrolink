@@ -2283,6 +2283,25 @@ export const resources = {
       'admin.reg.applicant': 'Applicant',
       'admin.reg.email': 'Email',
       'admin.reg.done': 'Done.',
+      'admin.reg.coverage': 'Collection coverage',
+      'admin.reg.coverageVco': 'VCO',
+      'admin.reg.coverageHub': 'Hub',
+      'admin.reg.coverageNone': 'No VCO',
+      'admin.reg.coverageOk': 'Covered',
+      'admin.reg.coverageUnknown': 'Not checked',
+      'admin.reg.viaVillage': '{{name}} (same village)',
+      'admin.reg.viaHub': '{{name}} (through the hub)',
+      'admin.reg.noHub': 'No hub found for this taluk',
+      'admin.reg.noVcoWarning':
+        'No VCO covers this seller. Orders from them would not appear in any VCO’s collection list.',
+      'admin.reg.noVcoDistrict':
+        '{{district}} has {{n}} active VCO(s). Assign one to this village or its hub.',
+      'admin.reg.noVcoAnywhere': '{{district}} has no active VCO yet.',
+      'admin.reg.coverageFailed':
+        'Could not check which VCO covers this seller. Close and reopen to try again.',
+      'admin.reg.approveAnywayTitle': 'Approve without a VCO?',
+      'admin.reg.approveUncheckedTitle': 'Approve without checking coverage?',
+      'admin.reg.approveAnyway': 'Approve anyway',
       'admin.reg.approveHint':
         'On approval, the applicant’s login is activated and they are notified to log in and pay (plan fee + a one-time ₹100 registration charge) to go live.',
       'admin.reg.approve': 'Approve',
@@ -4882,6 +4901,25 @@ export const resources = {
       'admin.reg.applicant': 'விண்ணப்பதாரர்',
       'admin.reg.email': 'மின்னஞ்சல்',
       'admin.reg.done': 'முடிந்தது.',
+      'admin.reg.coverage': 'சேகரிப்பு வசதி',
+      'admin.reg.coverageVco': 'VCO',
+      'admin.reg.coverageHub': 'மையம்',
+      'admin.reg.coverageNone': 'VCO இல்லை',
+      'admin.reg.coverageOk': 'உள்ளது',
+      'admin.reg.coverageUnknown': 'சரிபார்க்கப்படவில்லை',
+      'admin.reg.viaVillage': '{{name}} (அதே கிராமம்)',
+      'admin.reg.viaHub': '{{name}} (மையம் வழியாக)',
+      'admin.reg.noHub': 'இந்த வட்டத்திற்கு மையம் இல்லை',
+      'admin.reg.noVcoWarning':
+        'இந்த விற்பனையாளருக்கு VCO யாரும் இல்லை. இவரின் ஆர்டர்கள் எந்த VCO-வின் சேகரிப்புப் பட்டியலிலும் தோன்றாது.',
+      'admin.reg.noVcoDistrict':
+        '{{district}} மாவட்டத்தில் செயலில் உள்ள VCO-க்கள்: {{n}}. ஒருவரை இந்தக் கிராமத்திற்கு அல்லது அதன் மையத்திற்கு நியமிக்கவும்.',
+      'admin.reg.noVcoAnywhere': '{{district}} மாவட்டத்தில் செயலில் உள்ள VCO இன்னும் இல்லை.',
+      'admin.reg.coverageFailed':
+        'இந்த விற்பனையாளருக்கான VCO-வைச் சரிபார்க்க முடியவில்லை. மூடிவிட்டு மீண்டும் திறக்கவும்.',
+      'admin.reg.approveAnywayTitle': 'VCO இல்லாமல் அங்கீகரிக்கவா?',
+      'admin.reg.approveUncheckedTitle': 'VCO-வைச் சரிபார்க்காமல் அங்கீகரிக்கவா?',
+      'admin.reg.approveAnyway': 'இருந்தாலும் அங்கீகரி',
       'admin.reg.approveHint':
         'அங்கீகரித்தவுடன், விண்ணப்பதாரரின் உள்நுழைவு செயல்படுத்தப்படும்; உள்நுழைந்து கட்டணம் (திட்டக் கட்டணம் + ஒருமுறை ₹100 பதிவுக் கட்டணம்) செலுத்த அவர்களுக்கு அறிவிப்பு அனுப்பப்படும்.',
       'admin.reg.approve': 'அங்கீகரி',

@@ -827,7 +827,8 @@ router.get('/', async (req, res) => {
       // placed before hub attribution (no pickup_hub_id) and any VCO without a hub
       // assigned still resolve. village_town is canonical; vco_city is the legacy
       // fallback. The village value is quoted so a name with a comma can't break the
-      // .or() parse.
+      // .or() parse. utils/sellerCoverage predicts this rule before a seller is
+      // approved: change them together.
       const vcoVillage = String(u.village_town || u.vco_city || '').replace(/"/g, '');
       const terms = [`village.eq."${vcoVillage}"`];
       if (u.hub_id) terms.push(`pickup_hub_id.eq.${u.hub_id}`);

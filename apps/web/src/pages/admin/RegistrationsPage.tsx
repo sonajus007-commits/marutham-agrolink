@@ -10,6 +10,8 @@ import { useTableLabels } from './useTableLabels';
 import { ErrorState } from '../../components/ErrorState';
 
 const statusOf = (r: Registration) => String(r.approval_status || 'pending_review');
+/** Known to have no VCO. A rejected applicant will never need one. */
+const lacksVco = (r: Registration) => r.coverage?.served === false && statusOf(r) !== 'rejected';
 
 export function RegistrationsPage() {
   const { t, i18n } = useTranslation();
@@ -62,14 +64,19 @@ export function RegistrationsPage() {
       },
       { value: 'active', label: `${t('admin.reg.status.active')} (${counts.active || 0})` },
       { value: 'rejected', label: `${t('admin.reg.status.rejected')} (${counts.rejected || 0})` },
+      {
+        value: 'no_vco',
+        label: `${t('admin.reg.coverageNone')} (${scoped.filter(lacksVco).length})`,
+      },
       { value: 'all', label: `${t('admin.reg.all')} (${scoped.length})` },
     ];
   }, [scoped, t]);
 
-  const rows = useMemo(
-    () => (status === 'all' ? scoped : scoped.filter((r) => statusOf(r) === status)),
-    [scoped, status],
-  );
+  const rows = useMemo(() => {
+    if (status === 'all') return scoped;
+    if (status === 'no_vco') return scoped.filter(lacksVco);
+    return scoped.filter((r) => statusOf(r) === status);
+  }, [scoped, status]);
 
   const columns = useMemo<TableColumn<Registration>[]>(
     () => [
@@ -105,6 +112,26 @@ export function RegistrationsPage() {
             </span>
           );
         },
+      },
+      {
+        key: 'coverage',
+        header: t('admin.reg.coverageVco'),
+        value: (r) =>
+          !r.coverage
+            ? t('admin.reg.coverageUnknown')
+            : r.coverage.served
+              ? r.coverage.vcos.map((v) => v.name).join(', ')
+              : t('admin.reg.coverageNone'),
+        render: (r) =>
+          lacksVco(r) ? (
+            <span className="font-bold text-danger">⚠ {t('admin.reg.coverageNone')}</span>
+          ) : r.coverage?.served ? (
+            t('admin.reg.coverageOk')
+          ) : (
+            <span className="text-fg-muted">
+              {r.coverage ? '—' : t('admin.reg.coverageUnknown')}
+            </span>
+          ),
       },
       { key: 'phone', header: t('admin.reg.phone'), value: (r) => r.phone || '' },
       {
