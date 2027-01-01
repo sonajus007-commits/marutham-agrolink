@@ -782,7 +782,16 @@ export interface ProfileChangeRequest {
 export type RegistrationStatus =
   'pending_review' | 'approved' | 'payment_pending' | 'active' | 'rejected' | (string & {});
 
-export type Registration = User;
+/** Who will collect from a seller, by the same rule as the VCO's queue. */
+export interface SellerCoverage {
+  served: boolean;
+  vcos: { id: string; name: string; via: 'village' | 'hub' }[];
+  hub: { id: string; name: string } | null;
+  district_vcos: number;
+}
+
+/** `coverage` is null when the server could not check it: never read that as covered. */
+export type Registration = User & { coverage?: SellerCoverage | null };
 
 /* ── Admin product catalog (GET/POST/PATCH/PUT/DELETE /products) ─────────────
  * Head Office only for writes. `market_price`/`handling` are backend money

@@ -5,6 +5,7 @@ const { requirePermission } = require('../middleware/permissions');
 const notify = require('../utils/notify');
 const { notify: notifyInApp } = require('../utils/notifications');
 const { userInGeo, scopeUsersQuery } = require('../utils/scope');
+const { coverageOrNull } = require('../utils/sellerCoverage');
 
 const router = express.Router();
 
@@ -31,7 +32,7 @@ router.get('/', async (req, res) => {
 
   let query = supabase
     .from('users')
-    .select('id, login_id, fname, lname, phone, email, role, seller_type, gender, district, state, village_town, approval_status, approved_at, rejection_reason, subscription_amount, subscription_expires_at, subscription_plan, payment_reference, payment_confirmed_at, created_at, business_name, gst_number, business_type, aadhar, bank_name, bank_account, ifsc')
+    .select('id, login_id, fname, lname, phone, email, role, seller_type, gender, district, state, taluk, village_town, approval_status, approved_at, rejection_reason, subscription_amount, subscription_expires_at, subscription_plan, payment_reference, payment_confirmed_at, created_at, business_name, gst_number, business_type, aadhar, bank_name, bank_account, ifsc')
     .eq('role', 'farmer')
     .order('created_at', { ascending: false });
 
@@ -45,7 +46,12 @@ router.get('/', async (req, res) => {
   const { data, error } = await query;
   if (error) return res.status(500).json({ error: 'Could not fetch registrations.' });
 
-  res.json({ registrations: data || [] });
+  // `coverage`: who will collect from each seller. null = could not be checked.
+  const sellers = data || [];
+  const coverage = await coverageOrNull(supabase, sellers);
+  res.json({
+    registrations: sellers.map((r) => ({ ...r, coverage: coverage ? coverage.get(r.id) : null })),
+  });
 });
 
 // ── GET /registrations/:id ─────────────────────────────────────────────────────
@@ -58,7 +64,8 @@ router.get('/:id', guardGeo, async (req, res) => {
     .single();
 
   if (error || !data) return res.status(404).json({ error: 'Registration not found.' });
-  res.json({ registration: data });
+  const coverage = await coverageOrNull(supabase, [data]);
+  res.json({ registration: { ...data, coverage: coverage ? coverage.get(data.id) : null } });
 });
 
 // ── POST /registrations/:id/approve ───────────────────────────────────────────
@@ -78,6 +85,14 @@ router.post('/:id/approve', guardGeo, async (req, res) => {
   if (applicant.approval_status !== 'pending_review') {
     return res.status(409).json({ error: `Registration is already in '${applicant.approval_status}' status.` });
   }
+
+  // A warning, not a gate: a seller may be approved before their VCO is posted. The
+  // history row keeps that it was known, or that it could not be checked.
+  const coverageMap = await coverageOrNull(supabase, [applicant]);
+  const coverage = coverageMap ? coverageMap.get(applicant.id) : null;
+  let coverageNote = '';
+  if (!coverage) coverageNote = ' (VCO coverage could not be checked)';
+  else if (!coverage.served) coverageNote = ' (no VCO covers this seller yet)';
 
   const nowIso = new Date().toISOString();
   const { data: updated, error: updateErr } = await supabase
@@ -101,7 +116,7 @@ router.post('/:id/approve', guardGeo, async (req, res) => {
   // reads-ok: best-effort audit row; the approval above is already committed
   await supabase.from('user_status_history').insert({
     user_id: req.params.id, old_status: applicant.status, new_status: 'suspended',
-    reason: 'Registration approved — awaiting subscription payment', changed_by: req.user.id,
+    reason: `Registration approved — awaiting subscription payment${coverageNote}`, changed_by: req.user.id,
   }).then(() => {}, () => {});
 
   try {
@@ -118,6 +133,7 @@ router.post('/:id/approve', guardGeo, async (req, res) => {
   res.json({
     message: `Registration approved. ${applicant.fname} can now log in and pay to activate their account.`,
     registration: updated,
+    coverage,
   });
 });
 

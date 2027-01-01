@@ -84,10 +84,13 @@ function Body({
   const [busy, setBusy] = useState(false);
   const [showReject, setShowReject] = useState(false);
   const [reason, setReason] = useState('');
+  const [confirmApprove, setConfirmApprove] = useState(false);
 
   const status = String(reg.approval_status || 'pending_review');
   const fullName = `${reg.fname || ''} ${reg.lname || ''}`.trim() || '—';
   const address = buildAddress(reg);
+  const covered = reg.coverage?.served === true;
+  const approve = () => run(() => api.approveRegistration(reg.id), true);
 
   async function run(fn: () => Promise<{ message: string }>, close: boolean) {
     setBusy(true);
@@ -97,6 +100,7 @@ function Body({
       if (close) onDone();
       else onChanged();
       setShowReject(false);
+      setConfirmApprove(false);
       setReason('');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Action failed', 'er');
@@ -121,13 +125,15 @@ function Body({
         ) : null}
       </div>
 
+      {status !== 'rejected' ? <Coverage reg={reg} /> : null}
+
       {/* Action controls, gated by workflow state */}
       {status === 'pending_review' ? (
         <section className="flex flex-col gap-2 rounded-base border border-border-subtle bg-surface-muted p-3">
           <p className="text-2xs text-fg-muted">{t('admin.reg.approveHint')}</p>
           <div className="flex flex-wrap gap-2">
             <Button
-              onClick={() => run(() => api.approveRegistration(reg.id), true)}
+              onClick={() => (covered ? void approve() : setConfirmApprove(true))}
               disabled={busy}
             >
               {t('admin.reg.approve')}
@@ -220,6 +226,27 @@ function Body({
       ) : null}
 
       <Modal
+        open={confirmApprove}
+        title={t(reg.coverage ? 'admin.reg.approveAnywayTitle' : 'admin.reg.approveUncheckedTitle')}
+        subtitle={fullName}
+        onClose={() => setConfirmApprove(false)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmApprove(false)} disabled={busy}>
+              {t('admin.reg.cancel')}
+            </Button>
+            <Button onClick={() => void approve()} disabled={busy}>
+              {busy ? '…' : t('admin.reg.approveAnyway')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-fg">
+          {t(reg.coverage ? 'admin.reg.noVcoWarning' : 'admin.reg.coverageFailed')}
+        </p>
+      </Modal>
+
+      <Modal
         open={showReject}
         title={t('admin.reg.rejectConfirm')}
         subtitle={fullName}
@@ -251,6 +278,50 @@ function Body({
         />
       </Modal>
     </div>
+  );
+}
+
+/** Who will collect from this seller, or a warning that nobody will. */
+function Coverage({ reg }: { reg: Registration }) {
+  const { t } = useTranslation();
+  const c = reg.coverage;
+  if (!c) {
+    return (
+      <section className="rounded-base border border-border-subtle bg-surface-muted p-3 text-sm text-fg">
+        {t('admin.reg.coverageFailed')}
+      </section>
+    );
+  }
+  return (
+    <Section title={`🚚 ${t('admin.reg.coverage')}`}>
+      {c.served ? (
+        c.vcos.map((v) => (
+          <Row
+            key={v.id}
+            label={t('admin.reg.coverageVco')}
+            value={t(v.via === 'village' ? 'admin.reg.viaVillage' : 'admin.reg.viaHub', {
+              name: v.name,
+            })}
+          />
+        ))
+      ) : (
+        <div
+          role="alert"
+          className="mb-2 rounded-base border border-danger/40 bg-surface-muted p-3"
+        >
+          <p className="text-sm font-bold text-danger">⚠ {t('admin.reg.noVcoWarning')}</p>
+          {reg.district ? (
+            <p className="mt-1 text-sm text-fg">
+              {t(c.district_vcos ? 'admin.reg.noVcoDistrict' : 'admin.reg.noVcoAnywhere', {
+                district: String(reg.district),
+                n: c.district_vcos,
+              })}
+            </p>
+          ) : null}
+        </div>
+      )}
+      <Row label={t('admin.reg.coverageHub')} value={c.hub ? c.hub.name : t('admin.reg.noHub')} />
+    </Section>
   );
 }
 
