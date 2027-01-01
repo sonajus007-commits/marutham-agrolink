@@ -32,6 +32,7 @@ const PNL: MonthlyPnl = {
   revenue: 100000,
   commission: 5000,
   delivery_income: 2000,
+  other_charges: 0,
   subscription: 93000,
   gst_collected: 300,
   input_tax_credit: 100,

@@ -422,3 +422,50 @@ describe('POST /orders/:id/cancel — cancelling one seller\'s part', () => {
     assert.equal(supa.callsTo('orders', 'update').length, 0);
   });
 });
+
+describe('GET /orders/:id/invoice on a split order', () => {
+  let app;
+  beforeEach(() => { muteConsoleError(); });
+  afterEach(async () => { if (app) await app.close(); app = null; });
+
+  const parent = {
+    id: 'parent-1', code: 'ORDPDK260724000001', route: 'split', parent_order_id: null,
+    consumer_id: CONSUMER.id, consumer_name: 'Priya Nair', cancelled: false,
+    item_total: 3150, handling: 0, delivery: 2500, total: 5650,
+    pay_method: 'COD', pay_status: 'pending', created_at: '2026-07-24T10:00:00Z',
+    delivery_address: { district: 'Pudukkottai' }, // no state on the address
+  };
+  const part = (id, seq, seller, name, cancelled) => ({
+    id, parent_order_id: 'parent-1', route: 'direct', split_seq: seq, seller_id: seller, seller_name: name,
+    village: 'V', district: 'Pudukkottai', cancelled,
+  });
+  const invoice = async (overrides) => {
+    const supa = fakeSupabase({
+      'orders:select': { data: [{ ...parent, ...overrides }, part('c1', 1, F1, 'Kept Farm', false), part('c2', 2, F2, 'Dropped Farm', true)] },
+      'order_items:select': { data: [
+        { order_id: 'c1', name: 'Tomato', qty: 1.5, unit: 'kg', price: 2100, farmer_id: F1 },
+        { order_id: 'c2', name: 'Mango', qty: 1, unit: 'kg', price: 3360, farmer_id: F2 },
+      ] },
+      'users:select': { data: [
+        { id: CONSUMER.id, login_id: 'C1', phone: '9', state: null },
+        { id: F1, fname: 'Kept', lname: 'Farm', state: 'Tamil Nadu' },
+        { id: F2, fname: 'Dropped', lname: 'Farm', state: 'Tamil Nadu' },
+      ] },
+    });
+    app = await mountRoute('orders', { supabase: supa, user: CONSUMER });
+    return app.get('/parent-1/invoice');
+  };
+
+  test('leaves out a part that was cancelled and taken off the bill', async () => {
+    const res = await invoice({});
+    assert.equal(res.status, 200);
+    assert.match(res.text, /Tomato/);
+    assert.doesNotMatch(res.text, /Mango|Dropped Farm/);
+  });
+
+  test('keeps every part when the whole order was cancelled', async () => {
+    const res = await invoice({ cancelled: true });
+    assert.match(res.text, /Tomato/);
+    assert.match(res.text, /Mango/);
+  });
+});

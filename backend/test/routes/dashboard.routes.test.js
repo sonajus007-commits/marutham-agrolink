@@ -177,7 +177,7 @@ describe('GET /dashboard/hub', () => {
       'payouts:select': {
         data: [
           { amount: 4000, status: 'paid', paid_at: today, created_at: today },
-          { amount: 6000, status: 'pending', paid_at: null, created_at: tenDaysAgo }, // stale (>7d)
+          { amount: 6000, tds_amount: 300, status: 'pending', paid_at: null, created_at: tenDaysAgo }, // stale (>7d)
         ],
       },
       'users:select': { data: [] },
@@ -193,7 +193,7 @@ describe('GET /dashboard/hub', () => {
     assert.equal(res.body.financial.platform_commission, 30); // (2000+1000)/100
     assert.equal(res.body.financial.delivery_income, 30); // (3000+0)/100
     assert.equal(res.body.financial.settlement_today, 40); // the paid-today payout
-    assert.equal(res.body.financial.payouts_pending, 60);
+    assert.equal(res.body.financial.payouts_pending, 57); // what sellers receive, after TDS
     assert.equal(res.body.financial.receivables, 50); // only the unpaid COD order
     assert.equal(res.body.gmv.month, 150); // (10000+5000)/100, cancelled excluded
     assert.equal(res.body.payouts_aging.pending_count, 1);
@@ -232,6 +232,37 @@ describe('GET /dashboard/hub', () => {
     assert.equal(res.body.pnl.gst_net_payable, 8);
     assert.equal(res.body.pnl.gst_credit_carryforward, 0);
     assert.equal(res.body.pnl.tds_deducted, 5);
+    // ₹10 commission + the ₹118 service charge without its ₹18 GST.
+    assert.equal(res.body.pnl.revenue, 110);
+  });
+
+  test('finance P&L counts every service charge, without GST, inside the IST month', async () => {
+    const supa = fakeSupabase({
+      'orders:select': { data: [
+        // delivery ₹59, handling ₹11.80, multi-seller fee ₹11.80 → ₹50 + ₹10 + ₹10 before GST
+        { total: 18260, item_total: 10000, market_fee: 500, handling: 1180, delivery: 5900, cancelled: false, pay_status: 'paid', status: 'Delivered', created_at: new Date().toISOString() },
+      ] },
+      'payouts:select': { data: [] },
+      'users:select': { data: [] },
+      'expenses:select': { data: [] },
+      'subscription_payments:select': { data: [] },
+    });
+    app = await mountRoute('dashboard', {
+      supabase: supa,
+      user: { id: 'fin1', role: 'admin', role_key: 'finance', admin_role: 'Finance Manager', dashboards: { finance: true } },
+    });
+
+    const res = await app.get('/finance');
+    assert.equal(res.body.pnl.delivery_income, 50);
+    assert.equal(res.body.pnl.other_charges, 20);
+    assert.equal(res.body.pnl.revenue, 75);
+    assert.equal(res.body.pnl.gst_collected, 12.6);
+
+    const filters = (table) => supa.calls.find((c) => c.table === table).filters;
+    const subs = filters('subscription_payments');
+    assert.match(subs.find(([op]) => op === 'gte')[2], /-01T00:00:00\+05:30$/);
+    assert.match(subs.find(([op]) => op === 'lt')[2], /-01T00:00:00\+05:30$/);
+    assert.ok(filters('expenses').some(([op]) => op === 'lt'), 'a future-dated expense stays out of this month');
   });
 
   test('finance dashboard 403s a role without the finance flag', async () => {

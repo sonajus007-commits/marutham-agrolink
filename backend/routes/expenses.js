@@ -34,7 +34,8 @@ router.post('/', validateBody(createSchema), async (req, res) => {
     category,
     amount: Math.round(amount * 100), // rupees → paise
     gst_amount: Math.round((gst_amount || 0) * 100), // recoverable input GST, paise
-    incurred_on: incurred_on || undefined, // let the column default to today
+    // Today in India. The column's own default is the UTC date, a day behind until 5:30 AM.
+    incurred_on: incurred_on || new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10),
     vendor: vendor || null,
     note: note || null,
     created_by: req.user.id,
@@ -56,7 +57,7 @@ router.get('/', async (req, res) => {
   }
   const month = /^\d{4}-\d{2}$/.test(req.query.month || '')
     ? req.query.month
-    : new Date().toISOString().slice(0, 7);
+    : new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 7); // the IST month
   const from = `${month}-01`;
   // First day of the next month — an exclusive upper bound, no end-of-month maths.
   const [y, m] = month.split('-').map(Number);

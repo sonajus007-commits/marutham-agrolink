@@ -36,7 +36,9 @@ const TAX_ENGINE = {
       line.gstRate != null
         ? { rate: line.gstRate, category: line.gstRate > 0 ? 'TAXABLE' : 'EXEMPT' }
         : this.lookup(line.hsn);
-    const gross = round2(line.qty * line.rate - (line.discount || 0));
+    // `gross` (rupees) is what checkout charged for the line. Recomputing it from
+    // qty × rate in decimals can land a paisa away on part quantities.
+    const gross = line.gross != null ? round2(line.gross) : round2(line.qty * line.rate - (line.discount || 0));
     let taxable;
     let tax;
     if (line.inclusive) {
@@ -62,9 +64,18 @@ const TAX_ENGINE = {
   },
 };
 
+// Inter-state only when both states are known and differ. With no state on record
+// for the customer, the place of supply is the supplier's own, so CGST + SGST apply.
+const stateKey = (s) => String(s || '').trim().toLowerCase();
+function isInterState(supplierState, consumerState) {
+  const from = stateKey(supplierState);
+  const to = stateKey(consumerState);
+  return !!from && !!to && from !== to;
+}
+
 // ── Per-party rollup (a seller or the platform) ──────────────────────────────
 function computeParty(party, consumerState) {
-  const inter = party.address.state !== consumerState;
+  const inter = isInterState(party.address.state, consumerState);
   const lines = party.lines.map((l) => TAX_ENGINE.computeLine(l, inter));
   const anyTax = lines.some((l) => l.gstRate > 0);
   const inclusive = lines.length > 0 && lines.every((l) => l.inclusive);

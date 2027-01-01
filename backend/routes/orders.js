@@ -1381,6 +1381,14 @@ router.get('/:id', async (req, res) => {
   });
 });
 
+// The parts a split order's invoice covers. A cancelled part was taken off the bill,
+// so printing its page would show the customer more than they were charged. When the
+// whole order is cancelled every part stays, marked cancelled, as the record of it.
+function invoicedParts(order, children) {
+  const kids = children || [];
+  return order.cancelled ? kids : kids.filter((c) => !c.cancelled);
+}
+
 // ── GET /orders/:id/invoice.pdf  (consumer owner or staff) ────────────────────
 // A downloadable PDF invoice for the whole customer order. For a split order the
 // invoice covers the PARENT (the thing the customer paid for), with each seller's
@@ -1437,14 +1445,14 @@ router.get('/:id/invoice.pdf', async (req, res) => {
   if (order.route === SPLIT_ROUTE) {
     const { data: children, error: childErr } = await supabase
       .from('orders')
-      .select('id, seller_name, split_seq')
+      .select('id, seller_name, split_seq, cancelled')
       .eq('parent_order_id', order.id)
       .order('split_seq', { ascending: true });
     if (childErr) {
       console.error('GET invoice parts lookup failed:', childErr.message);
       return res.status(500).json({ error: 'Could not generate the invoice. Please try again.' });
     }
-    const kids = children || [];
+    const kids = invoicedParts(order, children);
     const { data: items, error: itemsErr } = await supabase
       .from('order_items')
       .select('name, qty, unit, price, order_id')
@@ -1534,7 +1542,7 @@ router.get('/:id/invoice', async (req, res) => {
           landmark: src.landmark,
           city: src.city || src.village_town,
           district: src.district,
-          state: src.state,
+          state: src.state || cu.state,
           pincode: src.pincode,
         };
       }
@@ -1545,11 +1553,11 @@ router.get('/:id/invoice', async (req, res) => {
     if (order.route === SPLIT_ROUTE) {
       const { data: children, error: kErr } = await supabase
         .from('orders')
-        .select('id, seller_id, seller_name, split_seq, village, district')
+        .select('id, seller_id, seller_name, split_seq, village, district, cancelled')
         .eq('parent_order_id', order.id)
         .order('split_seq', { ascending: true });
       if (kErr) throw kErr;
-      const kids = children || [];
+      const kids = invoicedParts(order, children);
       const { data: items, error: iErr } = await supabase
         .from('order_items')
         .select('name, qty, unit, price, base_farmer_price, farmer_id, order_id')
@@ -1624,6 +1632,7 @@ router.get('/:id/invoice', async (req, res) => {
             qty,
             rate: paise(perUnitDisc > 0 ? listUnit : it.price), // consumer price; no HSN yet ⇒ exempt
             discount: paise(perUnitDisc * qty),
+            gross: paise(Math.round(Number(it.price) * qty)), // exactly as checkout rounded it
           };
         }),
       };

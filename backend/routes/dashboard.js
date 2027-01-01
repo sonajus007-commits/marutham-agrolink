@@ -286,6 +286,19 @@ function istParts(d) {
 }
 const istToday = () => new Date(Date.now() + IST_MS).toISOString().slice(0, 10);
 
+// The current IST month as query bounds. `from`/`to` are calendar dates for DATE
+// columns; `fromTs`/`toTs` are the same instants for timestamps, which are stored in
+// UTC: comparing those with a bare date drops everything before 5:30 AM on the 1st.
+function istMonthBounds(nowIst) {
+  const day = (y, m) => new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  const from = day(nowIst.y, nowIst.m);
+  const to = day(nowIst.y, nowIst.m + 1); // exclusive
+  return { from, to, fromTs: `${from}T00:00:00+05:30`, toTs: `${to}T00:00:00+05:30` };
+}
+
+// What a payout actually sends the seller: the TDS is held back for the government.
+const netPayout = (p) => Number(p.amount || 0) - Number(p.tds_amount || 0);
+
 // Real platform money movement, shared by the Executive dashboard and the Finance
 // role home so the two can never drift. Every figure is derived from ACTUAL orders,
 // payouts and subscriptions — this is deliberately NOT a P&L: net profit / EBITDA /
@@ -299,10 +312,10 @@ function financialCuts({ active, payouts, subActive, nowIst }) {
     platform_commission: rup(active.reduce((s, o) => s + o.market_fee, 0)),
     delivery_income:     rup(active.reduce((s, o) => s + o.delivery, 0)),
     subscription_income: rup(subActive.reduce((s, f) => s + Number(f.subscription_amount || 0), 0)),
-    payouts_pending:     rup(payouts.filter(p => p.status === 'pending').reduce((s, p) => s + p.amount, 0)),
-    payouts_paid:        rup(payouts.filter(p => p.status === 'paid').reduce((s, p) => s + p.amount, 0)),
+    payouts_pending:     rup(payouts.filter(p => p.status === 'pending').reduce((s, p) => s + netPayout(p), 0)),
+    payouts_paid:        rup(payouts.filter(p => p.status === 'paid').reduce((s, p) => s + netPayout(p), 0)),
     // Settled to sellers TODAY (IST) — the daily-settlement figure.
-    settlement_today:    rup(payouts.filter(p => p.status === 'paid' && p.paid_at && sameDay(istParts(p.paid_at))).reduce((s, p) => s + p.amount, 0)),
+    settlement_today:    rup(payouts.filter(p => p.status === 'paid' && p.paid_at && sameDay(istParts(p.paid_at))).reduce((s, p) => s + netPayout(p), 0)),
     // Receivables — cash still to be collected: active orders not yet marked paid.
     receivables:         rup(active.filter(o => o.pay_status !== 'paid').reduce((s, o) => s + o.total, 0)),
   };
@@ -311,7 +324,9 @@ function financialCuts({ active, payouts, subActive, nowIst }) {
 // Monthly P&L from real data + the expense ledger (mig 062). Deliberately MONTHLY so
 // revenue and expenses cover the SAME period (all-time revenue vs one month of expenses
 // would be nonsense). Revenue = the platform's income booked this month: commission +
-// delivery on this month's orders + subscription payments received this month. GST
+// service charges (delivery, handling, multi-seller fee) on this month's orders +
+// subscription payments received this month. The service charges are counted WITHOUT
+// the GST inside them: that tax is owed to the government and was never income. GST
 // collected = output tax inside this month's platform SERVICE charges (handling +
 // delivery + multi-seller fee), charged inclusive at serviceGst% → tax = C×rate/(100+rate);
 // produce + the commission margin are GST-exempt. EBITDA excludes below-the-line expense
@@ -333,8 +348,10 @@ function monthlyPnl({ monthActive, monthSubs, expenses, tdsDeductedPaise = 0 }) 
   }
   const subscription = (monthSubs || []).reduce((s, p) => s + Number(p.total_amount || 0), 0);
   const es = expenseSummary(expenses || []);
-  const revenue = commission + delivery + subscription; // paise
   const gstCollected = Math.round(svc * gstFactor);     // output tax, paise
+  const deliveryNet = delivery - Math.round(delivery * gstFactor);
+  const serviceNet = svc - gstCollected;                 // every service charge, ex-GST
+  const revenue = commission + serviceNet + subscription; // paise
   const itc = es.input_tax_credit;                       // input tax credit, paise
   const gstNet = gstCollected - itc;                     // >0 payable, <0 credit carried forward
   return {
@@ -342,7 +359,8 @@ function monthlyPnl({ monthActive, monthSubs, expenses, tdsDeductedPaise = 0 }) 
     revenue:            rup(revenue),
     commission:         rup(commission),
     // NOT `delivery` — that is a money-middleware field name and would be re-coerced.
-    delivery_income:    rup(delivery),
+    delivery_income:    rup(deliveryNet),
+    other_charges:      rup(serviceNet - deliveryNet), // handling + multi-seller fee
     subscription:       rup(subscription),
     gst_collected:      rup(gstCollected),
     input_tax_credit:   rup(itc),
@@ -456,7 +474,7 @@ router.get('/executive', async (req, res) => {
     supabase.from('products').select('id, category, product_group'),
     supabase.from('users').select('id, role, created_at, district, status, subscription_amount, subscription_expires_at').is('deleted_at', null),
     supabase.from('farmer_listings').select('farmer_id, listed'),
-    supabase.from('payouts').select('amount, status, created_at, paid_at, farmer:users ( district )'),
+    supabase.from('payouts').select('amount, tds_amount, status, created_at, paid_at, farmer:users ( district )'),
     supabase.from('returns').select('id, decision, refund_amt, order_id'),
   ]);
 
@@ -593,11 +611,11 @@ router.get('/executive', async (req, res) => {
   // would be nonsense; the tiles stay "needs company view" when filtered.
   let pnl = null;
   if (noGeo) {
-    const monthStart = `${nowIst.y}-${String(nowIst.m + 1).padStart(2, '0')}-01`;
+    const month = istMonthBounds(nowIst);
     const [expR, subR, payR] = await Promise.all([
-      supabase.from('expenses').select('category, amount, gst_amount').gte('incurred_on', monthStart),
-      supabase.from('subscription_payments').select('total_amount, paid_at').gte('paid_at', monthStart),
-      supabase.from('payouts').select('tds_amount, created_at').gte('created_at', monthStart),
+      supabase.from('expenses').select('category, amount, gst_amount').gte('incurred_on', month.from).lt('incurred_on', month.to),
+      supabase.from('subscription_payments').select('total_amount, paid_at').gte('paid_at', month.fromTs).lt('paid_at', month.toTs),
+      supabase.from('payouts').select('tds_amount, created_at').gte('created_at', month.fromTs).lt('created_at', month.toTs),
     ]);
     if (!expR.error && !subR.error && !payR.error) {
       const monthActive = active.filter(o => isThisMonth(istParts(o.created_at)));
@@ -1382,13 +1400,13 @@ router.get('/finance', async (req, res) => {
   }
 
   const nowIst  = istParts(Date.now());
-  const monthStart = `${nowIst.y}-${String(nowIst.m + 1).padStart(2, '0')}-01`;
+  const month = istMonthBounds(nowIst);
   const [ordersR, payoutsR, usersR, expR, subR] = await Promise.all([
     supabase.from('orders').select('total, item_total, market_fee, handling, delivery, cancelled, pay_status, status, created_at, parent_order_id'),
     supabase.from('payouts').select('amount, tds_amount, status, created_at, paid_at'),
     supabase.from('users').select('role, subscription_amount, subscription_expires_at').is('deleted_at', null),
-    supabase.from('expenses').select('category, amount, gst_amount').gte('incurred_on', monthStart),
-    supabase.from('subscription_payments').select('total_amount, paid_at').gte('paid_at', monthStart),
+    supabase.from('expenses').select('category, amount, gst_amount').gte('incurred_on', month.from).lt('incurred_on', month.to),
+    supabase.from('subscription_payments').select('total_amount, paid_at').gte('paid_at', month.fromTs).lt('paid_at', month.toTs),
   ]);
   if (ordersR.error || payoutsR.error || usersR.error || expR.error || subR.error) {
     return res.status(500).json({ error: 'Could not load the finance dashboard.' });

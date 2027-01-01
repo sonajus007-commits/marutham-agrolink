@@ -1166,7 +1166,10 @@ export interface MonthlyPnl {
   period: 'month';
   revenue: number;
   commission: number;
+  /** Delivery charges without the GST inside them. */
   delivery_income: number;
+  /** Handling + multi-seller fees, also without GST. */
+  other_charges: number;
   subscription: number;
   gst_collected: number;
   /** Input tax credit — GST the platform paid on its expenses (mig 064). */

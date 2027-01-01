@@ -65,3 +65,21 @@ test('seqFromCode + ymdIST extract from an order code / timestamp', () => {
   assert.strictEqual(seqFromCode('ORDPDK260726000148'), 148);
   assert.strictEqual(ymdIST('2026-07-26T02:42:00.000Z'), '20260726'); // 08:12 IST
 });
+
+test('an unknown customer state is not treated as inter-state', () => {
+  const party = {
+    address: { state: 'Tamil Nadu' },
+    lines: [{ name: 'Delivery', qty: 1, rate: 25, gstRate: 18, inclusive: true }],
+  };
+  for (const state of [undefined, null, '', ' tamil nadu ']) {
+    const c = computeParty(party, state);
+    assert.strictEqual(c.igst, 0);
+    assert.ok(c.cgst > 0 && c.sgst > 0);
+  }
+  assert.ok(computeParty(party, 'Kerala').igst > 0);
+});
+
+test('a line uses the amount checkout charged, not a recomputed one', () => {
+  const party = { address: { state: 'Tamil Nadu' }, lines: [{ name: 'Okra', qty: 1.5, rate: 40.33, gross: 60.5 }] };
+  assert.strictEqual(computeParty(party, 'Tamil Nadu').grand, 60.5);
+});
