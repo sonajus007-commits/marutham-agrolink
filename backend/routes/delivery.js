@@ -31,6 +31,8 @@ const {
   REJECT_REASONS, NOT_READY_REASONS, has: hasReason, sellerIdsOf,
   rejectWholeParcel, takeOffRejected, settleRejectedLines,
 } = require('../utils/collectionReject');
+const { parseVisit, visitText, saveVisit } = require('../utils/collectionVisit');
+const { ON_ROAD, recentPosition } = require('../utils/agentPosition');
 const { onDutyIds } = require('../utils/duty');
 const { expectedItems, readHubCheck, alertArrivalProblem } = require('../utils/hubArrival');
 const platform = require('../config/platform');
@@ -804,13 +806,13 @@ async function alertAssignedAgent(order, leg, agentId, assignerName) {
   try {
     const [{ pin, where, hubName }, agentRow, items] = await Promise.all([
       pickupPoint(order, leg),
-      supabase.from('users').select('agent_lat, agent_lng').eq('id', agentId).maybeSingle(),
+      supabase.from('users').select('agent_lat, agent_lng, agent_loc_at').eq('id', agentId).maybeSingle(),
       supabase.from('order_items').select('id', { count: 'exact', head: true }).eq('order_id', order.id),
     ]);
     if (agentRow.error) console.error('alertAssignedAgent agent lookup failed:', agentRow.error.message);
     if (items.error) console.error('alertAssignedAgent item count failed:', items.error.message);
-    const a = agentRow.data;
-    const m = pin && a ? distanceMeters(pin.lat, pin.lng, toCoord(a.agent_lat), toCoord(a.agent_lng)) : null;
+    const a = recentPosition(agentRow.data);
+    const m = pin && a ? distanceMeters(pin.lat, pin.lng, a.lat, a.lng) : null;
     await notify(agentId, assignedCopy(order, leg, {
       assignerName, where, hubName, km: m == null ? null : m / 1000, itemCount: items.count || 0,
     }));
@@ -1396,6 +1398,8 @@ router.post('/:id/collection-failed', async (req, res) => {
       collection_attempts: attempts,
       last_collection_failure: reason,
       last_collection_failure_at: now,
+      collection_visit_from: null, // that visit is over
+      collection_visit_to: null,
       updated_at: now,
     })
     .eq('id', order.id)
@@ -1438,6 +1442,43 @@ router.post('/:id/collection-failed', async (req, res) => {
   }
 
   res.json({ ok: true, message: 'Visit recorded.', attempts });
+});
+
+// ── POST /orders/collection-visit  (VCO) ─────────────────────────────────────
+// Tell the sellers of a village when their parcels will be collected (SEL-20).
+// Body: { order_ids, from, to }; null times take the promise back.
+router.post('/collection-visit', async (req, res) => {
+  const u = req.user;
+  if (u.admin_role !== 'VCO') {
+    return res.status(403).json({ error: 'Only a VCO can set a collection time.' });
+  }
+  const visit = parseVisit(req.body);
+  if (visit.error) return res.status(400).json({ error: visit.error });
+
+  let result;
+  try {
+    result = await saveVisit(supabase, u, visit);
+  } catch (e) {
+    console.error(`VCO ${u.id}: collection visit failed:`, e.message);
+    return res.status(500).json({ error: 'Could not save the collection time. Please try again.' });
+  }
+  if (!result.saved) {
+    return res.status(409).json({ error: 'These orders are no longer waiting for your collection.' });
+  }
+
+  const when = visit.from && visitText(visit.from, visit.to);
+  await Promise.all([...result.sellers].map(([sellerId, orders]) => {
+    const what = orders.length === 1 ? `order ${orders[0].code}` : `${orders.length} orders`;
+    return notify(sellerId, {
+      type: 'collection_visit',
+      title: when ? `Collection ${when}` : 'Collection time cancelled',
+      body: when
+        ? `${u.fname} will come to collect ${what}. Please keep everything packed and ready.`
+        : `${u.fname} cannot come at the time given for ${what}. You will be told the new time.`,
+      data: { order_id: orders[0].id, code: orders[0].code || null },
+    });
+  }));
+  res.json({ ok: true, saved: result.saved, sellers_told: result.sellers.size });
 });
 
 // ── POST /orders/:id/delivery-failed  (Delivery Agent / hub / admin) ──────────
@@ -2124,7 +2165,7 @@ router.get('/:id/eligible-agents', async (req, res) => {
     .from('users')
     .select(
       'id, fname, lname, phone, agent_vehicle, village_town, service_villages, ' +
-        'service_areas, hub_id, taluk, agent_lat, agent_lng, district, ' +
+        'service_areas, hub_id, taluk, agent_lat, agent_lng, agent_loc_at, district, ' +
         'admin_role, can_deliver',
     )
     .eq('role', 'admin')
@@ -2186,10 +2227,9 @@ router.get('/:id/eligible-agents', async (req, res) => {
 
   const shape = (a) => {
     const { cv, ct } = covers(a);
+    const at = recentPosition(a);
     const distance_m =
-      oLat != null && oLng != null && a.agent_lat != null && a.agent_lng != null
-        ? distanceMeters(Number(oLat), Number(oLng), Number(a.agent_lat), Number(a.agent_lng))
-        : null;
+      oLat != null && oLng != null && at ? distanceMeters(Number(oLat), Number(oLng), at.lat, at.lng) : null;
     return {
       id: a.id,
       name: a.fname + (a.lname ? ' ' + a.lname : ''),
@@ -2454,12 +2494,13 @@ router.get('/:id/track', async (req, res) => {
   }));
 
   // Live position of the assigned agent, for the tracking map's moving dot. The
-  // agent's device pings its location (PATCH /auth/me → agent_lat/lng/agent_loc_at)
-  // while out delivering; we read whatever the currently assigned agent last sent.
+  // agent's device sends its location (POST /auth/location, or PATCH /auth/me from the
+  // browser) while out delivering. Shown only while this parcel is on the road and the
+  // position is recent, so nobody sees where an agent goes after the job (AGT-08).
   // Best-effort: no assigned agent, or an agent who never shared location, → null.
   // A failed read must not sink tracking — the map simply shows no live dot.
   let agentLoc = null;
-  if (order.agent_id) {
+  if (order.agent_id && ON_ROAD.includes(order.status)) {
     const { data: ag, error: agErr } = await supabase
       .from('users')
       .select('agent_lat, agent_lng, agent_loc_at')
@@ -2467,8 +2508,9 @@ router.get('/:id/track', async (req, res) => {
       .maybeSingle();
     if (agErr) {
       console.error('Order tracking agent-location lookup failed:', agErr.message);
-    } else if (ag && ag.agent_lat != null && ag.agent_lng != null) {
-      agentLoc = { lat: ag.agent_lat, lng: ag.agent_lng, at: ag.agent_loc_at };
+    } else {
+      const at = recentPosition(ag, platform.dispatch.trackMaxAgeMin);
+      if (at) agentLoc = { ...at, at: ag.agent_loc_at };
     }
   }
 

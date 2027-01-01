@@ -41,7 +41,7 @@ export function FarmerOrdersTab({
   const [open, setOpen] = useState<Order | null>(null);
   // Null until the seller picks a tab; until then we land on the most urgent one.
   const [picked, setPicked] = useState<TabKey | null>(null);
-  const { acceptNote, rejectNote } = useSellerOrderNotes();
+  const { acceptNote, rejectNote, visitNote } = useSellerOrderNotes();
 
   useEffect(() => {
     if (!focusOrderId || loading) return;
@@ -96,7 +96,7 @@ export function FarmerOrdersTab({
             content: panel(
               t('farmer.orders.hintPack'),
               t('farmer.orders.emptyPack', 'Nothing to pack right now.'),
-              list(g.toPack),
+              list(g.toPack, visitNote),
               g.toPack.length,
             ),
           },
@@ -118,7 +118,7 @@ export function FarmerOrdersTab({
               null,
               t('farmer.orders.emptyProgress', 'No orders on the way.'),
               <>
-                {list(g.inProgress)}
+                {list(g.inProgress, visitNote)}
                 {g.delivered.length > 0 && (
                   <h3 className="mt-2 text-2xs font-bold uppercase tracking-wider text-fg-muted">
                     {t('farmer.orders.delivered', 'Delivered')} ({g.delivered.length})

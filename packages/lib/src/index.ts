@@ -27,3 +27,4 @@ export * from './listings';
 export * from './offlineQueue';
 export * from './rbac';
 export * from './packs';
+export * from './collectionVisit';

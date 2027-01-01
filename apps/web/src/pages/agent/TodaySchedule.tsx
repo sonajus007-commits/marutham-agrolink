@@ -2,16 +2,20 @@ import { useTranslation } from 'react-i18next';
 import { fmtDate } from '@marutham/lib';
 import type { CollectionSchedule } from '@marutham/api-client';
 import { FieldContacts } from './FieldContacts';
+import { VisitTime } from './VisitTime';
 
 /* The VCO's round for the day (VCO-09): one stop per seller, village by village, in the
  * order the server ranks them (villages with something ready first). */
 export function TodaySchedule({
   schedule,
   onVerify,
+  onChanged,
 }: {
   /** null = could not be loaded; undefined = a server that does not send it. */
   schedule: CollectionSchedule | null | undefined;
   onVerify: (orderId: string) => void;
+  /** A collection time was saved: read the list again. */
+  onChanged: () => void;
 }) {
   const { t, i18n } = useTranslation();
   if (schedule === undefined) return null;
@@ -46,7 +50,16 @@ export function TodaySchedule({
         return (
           <div key={s.orders[0].id}>
             {i === 0 || schedule.stops[i - 1].village !== s.village ? (
-              <div className="fd-subhead">📍 {village}</div>
+              <>
+                <div className="fd-subhead">📍 {village}</div>
+                <VisitTime
+                  village={village}
+                  orders={schedule.stops
+                    .filter((x) => x.village === s.village)
+                    .flatMap((x) => x.orders)}
+                  onSaved={onChanged}
+                />
+              </>
             ) : null}
             {s.contact ? (
               <FieldContacts contacts={{ sellers: [s.contact] }} />

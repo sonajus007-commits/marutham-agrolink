@@ -54,6 +54,8 @@ module.exports = {
     pickupWindowMin: 120,           // once accepted and ready, collect within this or both sides are alerted
     vcoAlertRadiusKm: 10,           // packed-order alert: nearest VCOs within this when no service area matches
     agentRadiusKm: 10,              // agent picker: agents within this of the pickup point shown first
+    positionMaxAgeMin: 180,         // a worker's position older than this is not used for distances
+    trackMaxAgeMin: 15,             // and older than this is not shown on a customer's live map
   },
 
   placeholder: true,                // flips the "illustrative" note in the header

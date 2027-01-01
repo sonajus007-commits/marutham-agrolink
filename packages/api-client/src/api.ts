@@ -569,6 +569,17 @@ export const api = {
       { key: `nocollect-${id}-${attempts}` },
     );
   },
+  /** Tell the sellers of these parcels when the VCO will come; null takes it back. */
+  setCollectionVisit(
+    orderIds: string[],
+    window: { from: string; to: string } | null,
+  ): Promise<{ ok: boolean; saved: number; sellers_told: number }> {
+    return apiFetch('POST', '/orders/collection-visit', {
+      order_ids: orderIds,
+      from: window?.from ?? null,
+      to: window?.to ?? null,
+    });
+  },
   /** Report a delivery that could NOT be completed at the door. Does NOT advance the
    *  order — it records an attempt (count + reason + timeline) and notifies the buyer,
    *  leaving the parcel Out for Delivery for a retry. Offline-capable for the same

@@ -1,5 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { acceptMinutesLeft, sellerDeclineNote, sellerRejectKind, type Order } from '@marutham/lib';
+import { useVisitLabel } from '../../components/visitTime';
+import {
+  collectionVisit,
+  acceptMinutesLeft,
+  sellerDeclineNote,
+  sellerRejectKind,
+  type Order,
+} from '@marutham/lib';
 
 /**
  * The one-line notes a seller order row carries in the split views (Home tiles
@@ -8,6 +15,7 @@ import { acceptMinutesLeft, sellerDeclineNote, sellerRejectKind, type Order } fr
  */
 export function useSellerOrderNotes() {
   const { t } = useTranslation();
+  const label = useVisitLabel();
 
   const acceptNote = (o: Order) => {
     const mins = acceptMinutesLeft(o);
@@ -48,5 +56,24 @@ export function useSellerOrderNotes() {
     );
   };
 
-  return { acceptNote, rejectNote };
+  /** When the VCO will come, while the parcel is still with the seller. */
+  const visitNote = (o: Order) => {
+    const v = collectionVisit(o);
+    if (!v) return null;
+    const when = label(v.from, v.to);
+    return v.passed ? (
+      <span className="text-warning-fg">
+        ⏱{' '}
+        {t('farmer.orders.visitPassed', 'Collection was due {{when}}. Not collected yet.', {
+          when,
+        })}
+      </span>
+    ) : (
+      <span className="text-primary">
+        🕑 {t('farmer.orders.visitAt', 'Collection: {{when}}', { when })}
+      </span>
+    );
+  };
+
+  return { acceptNote, rejectNote, visitNote };
 }

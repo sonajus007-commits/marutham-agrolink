@@ -33,8 +33,8 @@ const alerted = (d) => d.callsTo('notifications', 'insert').map((c) => c.payload
 
 test('a VCO whose service area covers the village gets it — with items and km', async () => {
   const d = db([
-    { id: 'v1', service_villages: ['Perumanadu'], agent_lat: 10.39, agent_lng: 78.82 },
-    { id: 'v2', service_villages: ['Elsewhere'], agent_lat: 10.38, agent_lng: 78.82 },
+    { id: 'v1', service_villages: ['Perumanadu'], agent_lat: 10.39, agent_lng: 78.82, agent_loc_at: new Date().toISOString() },
+    { id: 'v2', service_villages: ['Elsewhere'], agent_lat: 10.38, agent_lng: 78.82, agent_loc_at: new Date().toISOString() },
   ]);
   const { notifyCollectionParties } = load(d);
   const r = await notifyCollectionParties(ORDER, 'packed');
@@ -49,8 +49,8 @@ test('a VCO whose service area covers the village gets it — with items and km'
 
 test('no service-area match → the VCOs within 10 km of the farm', async () => {
   const d = db([
-    { id: 'near', service_villages: ['X'], agent_lat: 10.40, agent_lng: 78.82 }, // ~2 km
-    { id: 'far', service_villages: ['Y'], agent_lat: 10.80, agent_lng: 78.82 }, // ~47 km
+    { id: 'near', service_villages: ['X'], agent_lat: 10.40, agent_lng: 78.82, agent_loc_at: new Date().toISOString() }, // ~2 km
+    { id: 'far', service_villages: ['Y'], agent_lat: 10.80, agent_lng: 78.82, agent_loc_at: new Date().toISOString() }, // ~47 km
   ]);
   const { notifyCollectionParties } = load(d);
   await notifyCollectionParties(ORDER, 'packed');
@@ -60,7 +60,7 @@ test('no service-area match → the VCOs within 10 km of the farm', async () => 
 test('nobody covers it and nobody is near → the whole district', async () => {
   const d = db([
     { id: 'v1', service_villages: ['X'] },
-    { id: 'v2', service_villages: ['Y'], agent_lat: 10.80, agent_lng: 78.82 },
+    { id: 'v2', service_villages: ['Y'], agent_lat: 10.80, agent_lng: 78.82, agent_loc_at: new Date().toISOString() },
   ]);
   const { notifyCollectionParties } = load(d);
   const r = await notifyCollectionParties(ORDER, 'packed');
@@ -70,10 +70,21 @@ test('nobody covers it and nobody is near → the whole district', async () => {
 test('with no village match, only the VCO of the pickup hub is told (VCO-07)', async () => {
   const d = db([
     { id: 'hub', hub_id: 'h1' },
-    { id: 'near', agent_lat: 10.38, agent_lng: 78.82 },
+    { id: 'near', agent_lat: 10.38, agent_lng: 78.82, agent_loc_at: new Date().toISOString() },
     { id: 'else', hub_id: 'h2' },
   ]);
   const { notifyCollectionParties } = load(d);
   await notifyCollectionParties({ ...ORDER, pickup_hub_id: 'h1' }, 'packed');
   assert.deepEqual(alerted(d).filter((n) => n.type === 'collection_ready').map((n) => n.user_id), ['hub']);
+});
+
+test('a position from yesterday does not make a VCO "near" (AGT-08)', async () => {
+  const old = new Date(Date.now() - 24 * 3600e3).toISOString();
+  const d = db([
+    { id: 'old', agent_lat: 10.38, agent_lng: 78.82, agent_loc_at: old },
+    { id: 'near', agent_lat: 10.40, agent_lng: 78.82, agent_loc_at: new Date().toISOString() },
+  ]);
+  const { notifyCollectionParties } = load(d);
+  await notifyCollectionParties(ORDER, 'packed');
+  assert.deepEqual(alerted(d).filter((n) => n.type === 'collection_ready').map((n) => n.user_id), ['near']);
 });

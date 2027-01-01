@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const supabase = require('../db/supabase');
 const { requireAuth } = require('../middleware/auth');
+const { carryingParcel } = require('../utils/agentPosition');
 const { isFieldStaff, checkIn, checkOut } = require('../utils/duty');
 const { parseServiceAreas, parseVcoAreas, vcoHubProblem } = require('../utils/vcoArea');
 const { permissionPayload, roleIdForAdminRole } = require('../middleware/permissions');
@@ -1147,6 +1148,35 @@ router.patch('/me', requireAuth, async (req, res) => {
 // ── POST /auth/profile-change-request ────────────────────────────────────────
 // Farmer/retailer submits sensitive field changes for Head Office approval
 const SENSITIVE_FIELDS = ['bank_name', 'bank_account', 'ifsc', 'gst_number', 'business_name', 'business_type'];
+
+// ── POST /auth/location ──────────────────────────────────────────────────────
+// The agent app's location service, while a parcel is on the road (AGT-08). The phone
+// keeps sending with the app hidden, so the server decides when that ends: `keep: false`
+// tells it to stop, and nothing is saved for someone carrying no parcel.
+// Body: { lat, lng }, or {} to only ask whether to go on.
+router.post('/location', requireAuth, async (req, res) => {
+  const u = req.user;
+  const { lat, lng } = req.body || {};
+  const asking = lat === undefined && lng === undefined;
+  if (!asking && !(Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) {
+    return res.status(400).json({ error: 'Invalid location.' });
+  }
+  if (u.role !== 'admin' || !['Delivery Agent', 'VCO'].includes(u.admin_role)) return res.json({ keep: false });
+  try {
+    if (!(await carryingParcel(supabase, u.id))) return res.json({ keep: false });
+    if (!asking) {
+      const { error } = await supabase
+        .from('users')
+        .update({ agent_lat: lat, agent_lng: lng, agent_loc_at: new Date().toISOString() })
+        .eq('id', u.id);
+      if (error) throw new Error(error.message);
+    }
+  } catch (e) {
+    console.error(`POST /location for ${u.id} failed:`, e.message);
+    return res.status(500).json({ error: 'Could not save your location.' });
+  }
+  res.json({ keep: true });
+});
 
 router.post('/profile-change-request', requireAuth, async (req, res) => {
   if (req.user.role !== 'farmer') {

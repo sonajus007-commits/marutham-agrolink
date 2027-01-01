@@ -15,6 +15,7 @@
 // Best-effort: every read checks its error and logs; a notification miss must never
 // fail the accept/pack that triggered it.
 
+const { recentPosition } = require('./agentPosition');
 const supabase = require('../db/supabase');
 const { notify, notifyMany } = require('./notifications');
 const { coversPlace } = require('./vcoArea');
@@ -56,7 +57,7 @@ async function villageVcos(order) {
   if (!order.district) return [];
   const { data, error } = await supabase
     .from('users')
-    .select('id, district, village_town, vco_city, hub_id, service_areas, service_villages, agent_lat, agent_lng')
+    .select('id, district, village_town, vco_city, hub_id, service_areas, service_villages, agent_lat, agent_lng, agent_loc_at')
     .eq('role', 'admin')
     .eq('admin_role', 'VCO')
     .eq('status', 'active')
@@ -69,12 +70,11 @@ async function villageVcos(order) {
   const vcos = data || [];
   const pin = vcos.length ? await farmPin(order) : null;
 
-  // Last known position: the beacon on users, else today's attendance check-in.
+  // Last recent position: the beacon on users, else today's attendance check-in.
   const pos = new Map();
   vcos.forEach((v) => {
-    const lat = toCoord(v.agent_lat);
-    const lng = toCoord(v.agent_lng);
-    if (lat !== null && lng !== null) pos.set(v.id, { lat, lng });
+    const at = recentPosition(v);
+    if (at) pos.set(v.id, at);
   });
   const missing = vcos.filter((v) => !pos.has(v.id)).map((v) => v.id);
   if (pin && missing.length) {

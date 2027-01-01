@@ -1088,6 +1088,14 @@
           "type": "timestamp with time zone",
           "notNull": false
         },
+        "collection_visit_from": {
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        "collection_visit_to": {
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
         "last_collection_failure": {
           "type": "text",
           "notNull": false

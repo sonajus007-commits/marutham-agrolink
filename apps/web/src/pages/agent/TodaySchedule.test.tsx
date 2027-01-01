@@ -12,12 +12,15 @@ const order = (id: string, status: string) => ({
   last_failure: null,
 });
 
+vi.mock('../../components/Toast', () => ({ useToast: () => vi.fn() }));
+
 describe('TodaySchedule', () => {
   it('opens Verify for a packed parcel, and only says so for one being packed', async () => {
     const onVerify = vi.fn();
     render(
       <TodaySchedule
         onVerify={onVerify}
+        onChanged={() => {}}
         schedule={{
           ready: 1,
           coming: 1,
@@ -41,9 +44,17 @@ describe('TodaySchedule', () => {
   });
 
   it('tells a failed load apart from an empty list', () => {
-    const { rerender } = render(<TodaySchedule schedule={null} onVerify={() => {}} />);
+    const { rerender } = render(
+      <TodaySchedule schedule={null} onVerify={() => {}} onChanged={() => {}} />,
+    );
     expect(screen.getByRole('alert')).toBeInTheDocument();
-    rerender(<TodaySchedule schedule={{ ready: 0, coming: 0, stops: [] }} onVerify={() => {}} />);
+    rerender(
+      <TodaySchedule
+        schedule={{ ready: 0, coming: 0, stops: [] }}
+        onVerify={() => {}}
+        onChanged={() => {}}
+      />,
+    );
     expect(screen.getByText('Nothing to collect right now.')).toBeInTheDocument();
   });
 });

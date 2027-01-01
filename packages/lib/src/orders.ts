@@ -142,6 +142,9 @@ export interface Order {
    *  reason code. */
   collection_attempts?: number | null;
   last_collection_failure?: string | null;
+  /** When the VCO said they would come to collect (migration 076). */
+  collection_visit_from?: string | null;
+  collection_visit_to?: string | null;
   /** The hub's arrival check (migration 075). Staff only, on GET /orders/:id. */
   hub_received_at?: string | null;
   hub_items_received?: number | null;

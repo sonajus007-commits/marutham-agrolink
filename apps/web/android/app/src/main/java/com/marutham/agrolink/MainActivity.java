@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(DeliveryLocationPlugin.class); // before super: that starts the bridge
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

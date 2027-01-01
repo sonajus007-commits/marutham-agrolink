@@ -47,7 +47,11 @@ export function AgentOverview({
       <StatsRow stats={stats} isVCO={isVCO} onNavigate={onNavigate} />
 
       {isVCO && field.data ? (
-        <TodaySchedule schedule={field.data.schedule} onVerify={onVerify} />
+        <TodaySchedule
+          schedule={field.data.schedule}
+          onVerify={onVerify}
+          onChanged={field.reload}
+        />
       ) : null}
 
       <FieldDashboard data={field.data} onRefresh={field.reload} onNavigate={onNavigate} />

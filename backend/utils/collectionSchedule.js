@@ -16,7 +16,7 @@ async function collectionSchedule(db, vco) {
 
   const { data, error } = await db
     .from('orders')
-    .select('id, code, status, stage, route, cancelled, village, district, seller_id, seller_name, created_at, collection_attempts, last_collection_failure')
+    .select('id, code, status, stage, route, cancelled, village, district, seller_id, seller_name, created_at, collection_attempts, last_collection_failure, collection_visit_from, collection_visit_to')
     .in('status', ['Order Accepted', 'Packed'])
     .eq('cancelled', false)
     .or(terms.join(','))
@@ -45,6 +45,8 @@ async function collectionSchedule(db, vco) {
     stop.orders.push({
       id: o.id, code: o.code, status: o.status, created_at: o.created_at,
       attempts: o.collection_attempts || 0, last_failure: o.last_collection_failure || null,
+      collection_visit_from: o.collection_visit_from || null,
+      collection_visit_to: o.collection_visit_to || null,
     });
   }
 

@@ -441,7 +441,7 @@ function TileModal({
   onManageProducts: () => void;
 }) {
   const { t } = useTranslation();
-  const { acceptNote, rejectNote } = useSellerOrderNotes();
+  const { acceptNote, rejectNote, visitNote } = useSellerOrderNotes();
 
   const rowList = (rows: Order[], icon: string, empty: string, note?: (o: Order) => ReactNode) =>
     rows.length === 0 ? (
@@ -468,7 +468,7 @@ function TileModal({
       break;
     case 'pack':
       title = t('farmer.home.pop.pack');
-      body = rowList(toPack, '📦', t('farmer.home.pop.packEmpty'));
+      body = rowList(toPack, '📦', t('farmer.home.pop.packEmpty'), visitNote);
       break;
     case 'rejected':
       title = t('farmer.orders.tabRejected', 'Rejected');
@@ -481,7 +481,7 @@ function TileModal({
       break;
     case 'active':
       title = t('farmer.home.pop.active');
-      body = rowList(active, '🚚', t('farmer.home.pop.activeEmpty'));
+      body = rowList(active, '🚚', t('farmer.home.pop.activeEmpty'), visitNote);
       break;
     case 'delivered':
       title = t('farmer.home.pop.delivered');

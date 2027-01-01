@@ -13,7 +13,7 @@ const HUB = { id: 'h1', role: 'admin', admin_role: 'Hub Incharge', fname: 'Rames
 
 const RAVI_ROW = {
   id: 'a1', fname: 'Ravi', lname: 'K', phone: '999', role: 'admin', admin_role: 'Delivery Agent',
-  district: 'Pudukkottai', status: 'active', agent_lat: 10.38, agent_lng: 78.82,
+  district: 'Pudukkottai', status: 'active', agent_lat: 10.38, agent_lng: 78.82, agent_loc_at: new Date().toISOString(),
 };
 
 function order(extra = {}) {
@@ -175,9 +175,9 @@ test('eligible agents are ranked by distance from the PICKUP point, not the cust
         ? [{ id: 'f1', farm_lat: 10.38, farm_lng: 78.82 }]
         : [
             { id: 'near', fname: 'Near', role: 'admin', admin_role: 'Delivery Agent', district: 'Pudukkottai',
-              status: 'active', agent_lat: 10.39, agent_lng: 78.82 },
+              status: 'active', agent_lat: 10.39, agent_lng: 78.82, agent_loc_at: new Date().toISOString() },
             { id: 'bycust', fname: 'ByCustomer', role: 'admin', admin_role: 'Delivery Agent', district: 'Pudukkottai',
-              status: 'active', agent_lat: 10.785, agent_lng: 78.82 },
+              status: 'active', agent_lat: 10.785, agent_lng: 78.82, agent_loc_at: new Date().toISOString() },
           ],
     }),
   });

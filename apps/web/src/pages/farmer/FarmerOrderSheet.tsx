@@ -21,6 +21,7 @@ import {
   type OrderItem,
 } from '@marutham/lib';
 import { useAuth } from '../../auth/AuthContext';
+import { useSellerOrderNotes } from './sellerOrderNotes';
 
 /**
  * Seller-facing order detail. Deliberately PII-safe: GET /orders/:id returns the
@@ -44,6 +45,7 @@ export function FarmerOrderSheet({
   onChanged?: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const { visitNote } = useSellerOrderNotes();
   const { user } = useAuth();
   const toast = useToast();
   const [items, setItems] = useState<OrderItem[] | null>(null);
@@ -110,6 +112,8 @@ export function FarmerOrderSheet({
         rawStatus,
       )
     : '';
+
+  const visit = order ? visitNote({ ...order, status: rawStatus }) : null;
 
   // The seller's status actions, each only for an order that carries their produce.
   // The server re-checks role, status, has-items and the deadline, so these are UX.
@@ -278,6 +282,8 @@ export function FarmerOrderSheet({
           >
             {t(statusKey(status), status)}
           </span>
+
+          {visit ? <p className="text-sm font-semibold">{visit}</p> : null}
 
           {canAccept && minsLeft !== null ? (
             <p className="self-start text-xs text-muted">

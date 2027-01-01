@@ -17,6 +17,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { ToastProvider, useToast } from '../../components/Toast';
 import { useAgentOrders, useFieldDashboard, useClock, useDeliveryLocationPing } from './hooks';
 import { AgentOverview } from './AgentOverview';
+import { LocationSharing } from './LocationSharing';
 import { AgentTracking } from './AgentTracking';
 import { AgentDelivered } from './AgentDelivered';
 import { ProfileContent } from './ProfileContent';
@@ -85,7 +86,9 @@ function AgentPageInner() {
     (user?.admin_role === 'Delivery Agent' || canDeliver) &&
     !!queues &&
     queues.inTransit.length + queues.toDeliver.length > 0;
-  useDeliveryLocationPing(onTheRoad);
+  // In the Android app a service can take over, which goes on with the app hidden.
+  const [sharing, setSharing] = useState(false);
+  useDeliveryLocationPing(onTheRoad && !sharing);
 
   const [tab, setTab] = useState<Tab>('overview');
   const [scanOpen, setScanOpen] = useState(false);
@@ -310,6 +313,9 @@ function AgentPageInner() {
               Renders nothing when online with a drained queue. */}
           <OfflineBar />
           <div className="agent-pane">
+            {onTheRoad && user ? (
+              <LocationSharing key={user.id} userId={user.id} onRunning={setSharing} />
+            ) : null}
             {tab === 'overview' ? (
               <AgentOverview
                 name={name}

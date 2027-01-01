@@ -563,6 +563,8 @@ export interface CollectionStop {
     created_at: string;
     attempts: number;
     last_failure: string | null;
+    collection_visit_from?: string | null;
+    collection_visit_to?: string | null;
   }[];
 }
 export interface CollectionSchedule {

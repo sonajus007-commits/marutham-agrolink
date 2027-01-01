@@ -15,6 +15,11 @@ export function setApiBase(base: string): void {
   API_BASE = base;
 }
 
+/** The full address of an API path, for native code that calls the server itself. */
+export function apiUrl(path: string): string {
+  return API_BASE + path;
+}
+
 export class ApiError extends Error {
   status: number;
   /** The parsed JSON error body, so callers can read fields beyond `error`
