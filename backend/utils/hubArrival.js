@@ -54,12 +54,14 @@ function readHubCheck(body, expected, { coords, hasPhoto } = {}) {
   };
 }
 
-/** Tell the VCO who sent it and the hub's own staff that it came in wrong. Best-effort. */
-async function alertArrivalProblem(db, order, fields, actor) {
-  const ids = new Set([order.collection_assigned_by, ...(await hubInchargeIds(db, order.delivery_hub_id))]);
-  if (order.delivery_hub_id) {
+/** Tell whoever sent it (the VCO, or the hub before) and the staff of `hubId`, where it
+ *  arrived, that it came in wrong. Best-effort. */
+async function alertArrivalProblem(db, order, fields, actor, hubId) {
+  const sender = order.stop_hub_id ? await hubInchargeIds(db, order.stop_hub_id) : [order.collection_assigned_by];
+  const ids = new Set([...sender, ...(await hubInchargeIds(db, hubId))]);
+  if (hubId) {
     const { data, error } = await db
-      .from('hubs').select('hub_manager_id').eq('id', order.delivery_hub_id).maybeSingle();
+      .from('hubs').select('hub_manager_id').eq('id', hubId).maybeSingle();
     if (error) console.error(`Order ${order.id}: hub manager lookup failed:`, error.message);
     else if (data) ids.add(data.hub_manager_id);
   }

@@ -7,6 +7,7 @@ import {
   INPUT_CLASS,
   Modal,
   QtyStepper,
+  Select,
   Spinner,
 } from '@marutham/ui';
 import { api, type HubCondition } from '@marutham/api-client';
@@ -35,10 +36,16 @@ export function HubCheckInModal({
   const [photo, setPhoto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A manager may act for more than one hub; hub staff normally have a single choice.
+  const places = order?.hub_leg?.receive ?? [];
+  const last = order?.hub_leg?.last ?? null;
+  const [hubId, setHubId] = useState('');
 
   useEffect(() => {
     if (!order) return;
     let active = true;
+    const only = order.hub_leg?.receive ?? [];
+    setHubId(only.length === 1 ? only[0].id : '');
     setExpected(null);
     setCount(0);
     setCondition('');
@@ -66,7 +73,12 @@ export function HubCheckInModal({
 
   const problem =
     expected !== null && (count !== expected || (!!condition && condition !== 'good'));
-  const blocked = expected === null || count < 1 || !condition || (problem && !photo);
+  const blocked =
+    (places.length > 1 && !hubId) ||
+    expected === null ||
+    count < 1 ||
+    !condition ||
+    (problem && !photo);
 
   async function submit() {
     if (!order || !condition) return;
@@ -74,13 +86,15 @@ export function HubCheckInModal({
     try {
       // Best-effort: a hub with no GPS signal still takes the parcel in.
       const fix = await getCurrentPosition(5000);
-      await api.checkInAtHub(order.id, order.stage, {
+      const check = {
         items: count,
         condition,
         note: note.trim() || undefined,
         photo: photo || undefined,
         coords: fix ? { lat: fix.lat, lng: fix.lng } : undefined,
-      });
+      };
+      if (hubId && last && hubId !== last.id) await api.receiveAtStop(order.id, hubId, check);
+      else await api.checkInAtHub(order.id, order.stage, check);
       toast(t('admin.hub.checkedIn'), 'ok');
       onDone();
     } catch (e) {
@@ -115,6 +129,26 @@ export function HubCheckInModal({
         <Spinner />
       ) : (
         <div className="flex flex-col gap-4">
+          {places.length > 1 ? (
+            <label>
+              <span className={FIELD_LABEL_CLASS}>{t('admin.hubStop.at', 'Received at')}</span>
+              <Select value={hubId} onChange={(e) => setHubId(e.target.value)}>
+                <option value="">{t('admin.vco.pickHub', '— Choose a hub —')}</option>
+                {places.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          ) : null}
+          {hubId && last && hubId !== last.id ? (
+            <p className="text-sm text-fg" role="status">
+              {t('admin.hubStop.goesOn', 'This parcel then goes on to {{hub}}.', {
+                hub: last.name,
+              })}
+            </p>
+          ) : null}
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className={FIELD_LABEL_CLASS}>

@@ -60,6 +60,11 @@ export interface OrderContacts {
   drop_hub?: FieldContact | null;
 }
 
+export interface HubRef {
+  id: string;
+  name: string | null;
+}
+
 export interface Order {
   id: string;
   status: string;
@@ -142,9 +147,34 @@ export interface Order {
    *  reason code. */
   collection_attempts?: number | null;
   last_collection_failure?: string | null;
+  /** The last hub on the way that took this parcel in (migration 077). */
+  stop_hub_id?: string | null;
   /** When the VCO said they would come to collect (migration 076). */
   collection_visit_from?: string | null;
   collection_visit_to?: string | null;
+  /** Hub queue only (GET /orders?route=hub): where a parcel between hubs is, and what this
+   *  hub can do with it. Absent when the parcel has no last hub. */
+  hub_leg?: {
+    at: HubRef | null;
+    to: HubRef | null;
+    last: HubRef | null;
+    receive: HubRef[];
+    can_send: boolean;
+  };
+  /** Stops before the last hub, staff only, on GET /orders/:id; null = could not be read. */
+  hub_stops?:
+    | {
+        id: string;
+        arrived_at: string;
+        items_received: number;
+        items_expected: number;
+        condition: string;
+        note: string | null;
+        left_at: string | null;
+        hub: { name: string } | null;
+        next_hub: { name: string } | null;
+      }[]
+    | null;
   /** The hub's arrival check (migration 075). Staff only, on GET /orders/:id. */
   hub_received_at?: string | null;
   hub_items_received?: number | null;

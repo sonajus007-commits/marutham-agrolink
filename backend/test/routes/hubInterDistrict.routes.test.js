@@ -129,7 +129,7 @@ describe('HUB-02 · the queue is the hub\'s, not the district\'s', () => {
       const { q } = await terms(user, '?route=hub', NONE);
       assert.match(
         q,
-        /"delivery_hub_id\.in\.\(hub-chennai\),and\(delivery_hub_id\.is\.null,or\(district\.eq\.'Chennai',delivery_address->>district\.eq\.'Chennai'\)\)"/,
+        /"delivery_hub_id\.in\.\(hub-chennai\),and\(status\.eq\.'In Transit',or\(pickup_hub_id\.in\.\(hub-chennai\),stop_hub_id\.in\.\(hub-chennai\),next_hub_id\.in\.\(hub-chennai\)\)\),and\(delivery_hub_id\.is\.null,or\(district\.eq\.'Chennai',delivery_address->>district\.eq\.'Chennai'\)\)"/,
       );
     });
   }

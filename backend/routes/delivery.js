@@ -33,6 +33,7 @@ const {
 } = require('../utils/collectionReject');
 const { parseVisit, visitText, saveVisit } = require('../utils/collectionVisit');
 const { ON_ROAD, recentPosition } = require('../utils/agentPosition');
+const { heldAt, dropHubId, receivingHubs, actingHubs, nextHubs, pinStop } = require('../utils/hubStops');
 const { onDutyIds } = require('../utils/duty');
 const { expectedItems, readHubCheck, alertArrivalProblem } = require('../utils/hubArrival');
 const platform = require('../config/platform');
@@ -793,10 +794,12 @@ async function pickupPoint(order, leg) {
   }
   let hubName = null;
   if (leg === 'collection' && order.delivery_hub_id) {
-    const { data: hub, error: he } = await supabase
-      .from('hubs').select('name').eq('id', order.delivery_hub_id).maybeSingle();
+    const { data: hubs, error: he } = await supabase
+      .from('hubs').select('id, name, is_active')
+      .in('id', [order.pickup_hub_id, order.delivery_hub_id].filter(Boolean));
     if (he) console.error('pickupPoint destination hub lookup failed:', he.message);
-    hubName = hub?.name || null;
+    const closed = new Set((hubs || []).filter((h) => h.is_active === false).map((h) => h.id));
+    hubName = (hubs || []).find((h) => h.id === dropHubId(order, closed))?.name || null;
   }
   return { pin, where: `the VCO in ${order.village || 'the village'}`, hubName };
 }
@@ -1255,13 +1258,16 @@ router.post('/:id/scan', async (req, res) => {
       hasPhoto: hasUsableProof(req.body),
     });
     if (check.error) return res.status(400).json({ error: check.error, reason: check.reason });
-    result = await advanceStage(order, `Hub ${req.user.fname}`, check.fields);
+    result = await advanceStage(order, `Hub ${req.user.fname}`, { ...check.fields, next_hub_id: null });
     if (!result.error && !result.conflict) {
       await storeProof(order, 'hub', req.body, req.user.id);
-      if (check.problem) await alertArrivalProblem(supabase, order, check.fields, req.user);
+      if (check.problem) await alertArrivalProblem(supabase, order, check.fields, req.user, order.delivery_hub_id);
     }
-    // The custody handover, on the record: who brought it in, who received it.
-    if (!result.error && !result.conflict && order.collection_agent_name) {
+    // It came here without the last stop sending it on: close that stop, and say so.
+    if (!result.error && !result.conflict && heldAt(order)) await closeSkippedStop(order);
+    // The custody handover, on the record: who brought it in, who received it. After a
+    // stop on the way, that was not the agent who collected it.
+    if (!result.error && !result.conflict && order.collection_agent_name && !order.stop_hub_id) {
       const { error: hoErr } = await supabase.from('order_history').insert({
         order_id: order.id,
         label: 'Handed over at hub',
@@ -1442,6 +1448,166 @@ router.post('/:id/collection-failed', async (req, res) => {
   }
 
   res.json({ ok: true, message: 'Visit recorded.', attempts });
+});
+
+// ── Hub stops on the way (HUB-08) ─────────────────────────────────────────────
+// Shared start of the three routes below: the order, and this person's right to act.
+async function hubStopOrder(req, res) {
+  if (!isHubStaff(req.user.admin_role)) {
+    res.status(403).json({ error: 'Only hub staff or senior admins can do this.' });
+    return null;
+  }
+  const order = await fetchActiveOrder(req.params.id, res);
+  if (!order) return null;
+  if (await refuseOutOfScope(req, res, order)) return null;
+  if (order.status !== 'In Transit' || !order.delivery_hub_id) {
+    res.status(409).json({
+      error: `This order is now "${order.status}". Nothing was changed.`, currentStatus: order.status,
+    });
+    return null;
+  }
+  try {
+    return { order, mine: await actingHubs(supabase, req.user) };
+  } catch (e) {
+    console.error(`Order ${order.id}: hub check failed:`, e.message);
+    res.status(500).json({ error: 'Could not verify your hub. Please try again.' });
+    return null;
+  }
+}
+
+// The stop a parcel left without being sent on. Best-effort: the parcel has arrived.
+async function closeSkippedStop(order) {
+  const { error } = await supabase
+    .from('hub_stops').update({ left_at: new Date().toISOString(), next_hub_id: order.delivery_hub_id })
+    .eq('order_id', order.id).is('left_at', null);
+  if (error) console.error(`Order ${order.id}: closing the last stop failed:`, error.message);
+  const { error: he } = await supabase.from('order_history').insert({
+    order_id: order.id, label: 'Hub scan missed', note: 'The hub before this one did not scan the parcel out.',
+  });
+  if (he) console.error(`Order ${order.id}: missed-scan history failed:`, he.message);
+}
+
+// POST /orders/:id/hub-stop — take a parcel in at a hub it passes through.
+// Body: { hub_id, hub_check, proof_photo?, lat?, lng? }. The last hub uses /scan.
+router.post('/:id/hub-stop', async (req, res) => {
+  const ctx = await hubStopOrder(req, res);
+  if (!ctx) return;
+  const { order, mine } = ctx;
+  const hubId = req.body && req.body.hub_id;
+  if (hubId === order.delivery_hub_id) {
+    return res.status(400).json({ error: 'This is the last hub for this parcel. Receive it there as usual.' });
+  }
+  if (heldAt(order)) {
+    return res.status(409).json({ error: 'Another hub still has this parcel. It must send it on first.' });
+  }
+  if (!hubId || !receivingHubs(order).includes(hubId)) {
+    return res.status(400).json({ error: 'This parcel was not sent to that hub.' });
+  }
+  if (mine && !mine.includes(hubId)) return res.status(403).json({ error: 'This parcel is bound for a different hub.' });
+
+  const coords = parseScanCoords(req.body);
+  if (coords.error) return res.status(400).json({ error: coords.error });
+  const [hub, lines] = await Promise.all([
+    supabase.from('hubs').select('id, name').eq('id', hubId).maybeSingle(),
+    supabase.from('order_items').select('id, verified_qty').eq('order_id', order.id),
+  ]);
+  if (hub.error || lines.error || !hub.data) {
+    console.error(`Order ${order.id}: hub stop lookup failed:`, (hub.error || lines.error || { message: 'no hub' }).message);
+    return res.status(500).json({ error: 'Could not load this parcel. Please try again.' });
+  }
+  const check = readHubCheck(req.body, expectedItems(lines.data), {
+    coords: coords.coords, hasPhoto: hasUsableProof(req.body),
+  });
+  if (check.error) return res.status(400).json({ error: check.error, reason: check.reason });
+
+  // The record first, then the move: a parcel must not be at a hub with no check behind it.
+  const f = check.fields;
+  const { data: stop, error: stopErr } = await supabase.from('hub_stops').insert({
+    order_id: order.id, hub_id: hubId, arrived_at: f.hub_received_at, arrived_by: req.user.id,
+    items_received: f.hub_items_received, items_expected: f.hub_items_expected,
+    condition: f.hub_condition, note: f.hub_note, lat: f.hub_lat ?? null, lng: f.hub_lng ?? null,
+  }).select('id').single();
+  if (stopErr) {
+    console.error(`Order ${order.id}: hub stop insert failed:`, stopErr.message);
+    return res.status(500).json({ error: 'Could not receive this parcel. Please try again.' });
+  }
+  const { data: moved, error: moveErr } = await pinStop(
+    supabase.from('orders').update({
+      stop_hub_id: hubId, stop_left_at: null, next_hub_id: null, updated_at: new Date().toISOString(),
+    }), order,
+  ).select('id').maybeSingle();
+  if (moveErr || !moved) {
+    const { error: undoErr } = await supabase.from('hub_stops').delete().eq('id', stop.id);
+    if (undoErr) console.error(`Order ${order.id}: undoing hub stop ${stop.id} failed:`, undoErr.message);
+    if (!moveErr) return conflictResponse(res);
+    console.error(`Order ${order.id}: hub stop update failed:`, moveErr.message);
+    return res.status(500).json({ error: 'Could not receive this parcel. Please try again.' });
+  }
+
+  const { error: histErr } = await supabase.from('order_history').insert({
+    order_id: order.id, label: 'Reached a hub', note: `Received at ${hub.data.name} by Hub ${req.user.fname}.`,
+  });
+  if (histErr) console.error(`Order ${order.id}: hub stop history failed:`, histErr.message);
+  await storeProof(order, 'hub', req.body, req.user.id);
+  if (check.problem) await alertArrivalProblem(supabase, order, f, req.user, hubId);
+  res.json({ ok: true, message: `Received at ${hub.data.name}.` });
+});
+
+// GET /orders/:id/next-hubs — where the hub holding this parcel can send it.
+router.get('/:id/next-hubs', async (req, res) => {
+  const ctx = await hubStopOrder(req, res);
+  if (!ctx) return;
+  try {
+    res.json({ hubs: await nextHubs(supabase, ctx.order) });
+  } catch (e) {
+    console.error(`Order ${ctx.order.id}: next hubs failed:`, e.message);
+    res.status(500).json({ error: 'Could not load the hubs. Please try again.' });
+  }
+});
+
+// POST /orders/:id/hub-depart — send it on. Body: { hub_id }, one of next-hubs.
+router.post('/:id/hub-depart', async (req, res) => {
+  const ctx = await hubStopOrder(req, res);
+  if (!ctx) return;
+  const { order, mine } = ctx;
+  const from = heldAt(order);
+  if (!from) return res.status(409).json({ error: 'This parcel is not at a hub now. Nothing was changed.' });
+  if (mine && !mine.includes(from)) return res.status(403).json({ error: 'This parcel is at a different hub.' });
+
+  let next;
+  try {
+    next = (await nextHubs(supabase, order)).find((h) => h.id === (req.body && req.body.hub_id));
+  } catch (e) {
+    console.error(`Order ${order.id}: next hubs failed:`, e.message);
+    return res.status(500).json({ error: 'Could not load the hubs. Please try again.' });
+  }
+  if (!next) return res.status(400).json({ error: 'Choose the hub this parcel is going to.' });
+
+  const now = new Date().toISOString();
+  const { data: moved, error } = await pinStop(
+    supabase.from('orders').update({ stop_left_at: now, next_hub_id: next.id, updated_at: now }), order,
+  ).select('id').maybeSingle();
+  if (error) {
+    console.error(`Order ${order.id}: hub depart failed:`, error.message);
+    return res.status(500).json({ error: 'Could not send this parcel on. Please try again.' });
+  }
+  if (!moved) return conflictResponse(res);
+
+  const { error: stopErr } = await supabase
+    .from('hub_stops').update({ left_at: now, left_by: req.user.id, next_hub_id: next.id })
+    .eq('order_id', order.id).eq('hub_id', from).is('left_at', null);
+  if (stopErr) console.error(`Order ${order.id}: closing hub stop failed:`, stopErr.message);
+  const { error: histErr } = await supabase.from('order_history').insert({
+    order_id: order.id, label: 'Left a hub', note: `Sent on to ${next.name} by Hub ${req.user.fname}.`,
+  });
+  if (histErr) console.error(`Order ${order.id}: hub depart history failed:`, histErr.message);
+  await notifyMany((await hubInchargeIds(supabase, next.id)).filter((id) => id !== req.user.id), {
+    type: 'hub_parcel_coming',
+    title: 'A parcel is on its way to your hub',
+    body: `Order ${order.code} was sent to ${next.name}. Receive it in the Hub queue when it arrives.`,
+    data: { order_id: order.id, code: order.code },
+  });
+  res.json({ ok: true, message: `Sent on to ${next.name}.` });
 });
 
 // ── POST /orders/collection-visit  (VCO) ─────────────────────────────────────

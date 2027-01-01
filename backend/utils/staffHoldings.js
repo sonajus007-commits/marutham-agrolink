@@ -11,7 +11,7 @@ const { hubInchargeIds } = require('./scope');
 const { notifyMany } = require('./notifications');
 
 const COD_DAYS = 7;
-const COLS = 'id, code, status, route, cancelled, pickup_hub_id, delivery_hub_id, ' +
+const COLS = 'id, code, status, route, cancelled, stop_hub_id, pickup_hub_id, delivery_hub_id, ' +
   'agent_id, agent_assign_status, agent_assigned_by, ' +
   'collection_agent_id, collection_assign_status, collection_assigned_by';
 
@@ -22,6 +22,7 @@ function tieTo(order, userId) {
     return { leg: 'agent', inHand: false };
   }
   if (order.collection_agent_id === userId) {
+    if (order.status === 'In Transit' && order.stop_hub_id) return null; // a hub on the way took it
     if (order.status === 'In Transit') return { leg: 'collection', inHand: true };
     if (order.status === 'VCO Verified') return { leg: 'collection', inHand: false };
   }

@@ -269,6 +269,15 @@ export interface OrderProofsResponse {
   proofs: OrderProof[];
 }
 
+/** What hub staff record when a parcel comes in. */
+export interface HubArrivalCheck {
+  items: number;
+  condition: HubCondition;
+  note?: string;
+  photo?: string;
+  coords?: { lat: number; lng: number };
+}
+
 export const api = {
   // ── Auth ──
   login(phone: string, password: string): Promise<LoginResponse> {
@@ -438,19 +447,37 @@ export const api = {
   checkInAtHub(
     id: string,
     fromStage: number | undefined,
-    check: {
-      items: number;
-      condition: HubCondition;
-      note?: string;
-      photo?: string;
-      coords?: { lat: number; lng: number };
-    },
+    check: HubArrivalCheck,
   ): Promise<ScanResponse> {
     const { items, condition, note, photo, coords } = check;
     return apiFetch<ScanResponse>('POST', '/orders/' + id + '/scan', {
       ...scanBody({ proofPhoto: photo, coords, fromStage }),
       hub_check: { items, condition, note },
     });
+  },
+  /** Take a parcel in at a hub it only passes through; the last hub uses checkInAtHub. */
+  receiveAtStop(
+    id: string,
+    hubId: string,
+    check: HubArrivalCheck,
+  ): Promise<{ ok: boolean; message?: string }> {
+    const { items, condition, note, photo, coords } = check;
+    return apiFetch('POST', '/orders/' + id + '/hub-stop', {
+      hub_id: hubId,
+      hub_check: { items, condition, note },
+      proof_photo: photo,
+      lat: coords?.lat,
+      lng: coords?.lng,
+    });
+  },
+  /** Where the hub holding a parcel can send it: its last hub first. */
+  getNextHubs(id: string): Promise<{
+    hubs: { id: string; name: string; district: string | null; hub_type: string }[];
+  }> {
+    return apiFetch('GET', '/orders/' + id + '/next-hubs');
+  },
+  sendFromHub(id: string, hubId: string): Promise<{ ok: boolean; message?: string }> {
+    return apiFetch('POST', '/orders/' + id + '/hub-depart', { hub_id: hubId });
   },
   /** VCO verify: sets route + assigns collection agent (same /scan endpoint).
    *  `coords` is the VCO's location at verification (stored as verified_lat/lng).

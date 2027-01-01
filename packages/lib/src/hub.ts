@@ -56,20 +56,32 @@ export function canAssignAtHub(o: Order): boolean {
 }
 
 export interface HubQueues {
-  /** In Transit — rolling in, awaiting the Hub Incharge's acceptance. */
+  /** In Transit — rolling in, awaiting this hub's acceptance. */
   arriving: Order[];
+  /** At this hub on the way to another: to be sent on (HUB-08). */
+  toSend: Order[];
+  /** Between other hubs; nothing for this one to do. */
+  passing: Order[];
   /** At Hub — accepted, awaiting a last-mile agent. */
   ready: Order[];
 }
 
 /**
- * Split a hub-routed order list into the two queues the screen shows.
+ * Split a hub-routed order list into the queues the screen shows.
  * Defensive about the route even though the caller filters on it server-side:
  * a direct order can never be checked into a hub.
  */
 export function groupHubQueue(orders: Order[]): HubQueues {
+  const moving = orders.filter(canCheckInAtHub);
+  const toSend = moving.filter((o) => o.hub_leg?.can_send);
+  const arriving = moving.filter(
+    // No `hub_leg` = no last hub is known, so whichever hub gets it takes it in.
+    (o) => !o.hub_leg || (!o.hub_leg.can_send && o.hub_leg.receive.length > 0),
+  );
   return {
-    arriving: orders.filter(canCheckInAtHub),
+    arriving,
+    toSend,
+    passing: moving.filter((o) => !toSend.includes(o) && !arriving.includes(o)),
     ready: orders.filter(canAssignAtHub),
   };
 }

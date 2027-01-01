@@ -547,6 +547,74 @@
         }
       }
     },
+    "hub_stops": {
+      "columns": {
+        "arrived_at": {
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "default": "now()"
+        },
+        "arrived_by": {
+          "type": "uuid",
+          "notNull": false,
+          "references": "users.id"
+        },
+        "condition": {
+          "type": "text",
+          "notNull": true
+        },
+        "hub_id": {
+          "type": "uuid",
+          "notNull": true,
+          "references": "hubs.id"
+        },
+        "id": {
+          "type": "uuid",
+          "notNull": true,
+          "default": "gen_random_uuid()",
+          "primaryKey": true
+        },
+        "items_expected": {
+          "type": "integer",
+          "notNull": true
+        },
+        "items_received": {
+          "type": "integer",
+          "notNull": true
+        },
+        "lat": {
+          "type": "double precision",
+          "notNull": false
+        },
+        "left_at": {
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        "left_by": {
+          "type": "uuid",
+          "notNull": false,
+          "references": "users.id"
+        },
+        "lng": {
+          "type": "double precision",
+          "notNull": false
+        },
+        "next_hub_id": {
+          "type": "uuid",
+          "notNull": false,
+          "references": "hubs.id"
+        },
+        "note": {
+          "type": "text",
+          "notNull": false
+        },
+        "order_id": {
+          "type": "uuid",
+          "notNull": true,
+          "references": "orders.id"
+        }
+      }
+    },
     "hubs": {
       "columns": {
         "country": {
@@ -959,6 +1027,14 @@
           "type": "timestamp with time zone",
           "notNull": false
         },
+        "collection_visit_from": {
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        "collection_visit_to": {
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
         "consumer_id": {
           "type": "uuid",
           "notNull": false,
@@ -1088,14 +1164,6 @@
           "type": "timestamp with time zone",
           "notNull": false
         },
-        "collection_visit_from": {
-          "type": "timestamp with time zone",
-          "notNull": false
-        },
-        "collection_visit_to": {
-          "type": "timestamp with time zone",
-          "notNull": false
-        },
         "last_collection_failure": {
           "type": "text",
           "notNull": false
@@ -1116,6 +1184,11 @@
           "type": "integer",
           "notNull": true,
           "default": "0"
+        },
+        "next_hub_id": {
+          "type": "uuid",
+          "notNull": false,
+          "references": "hubs.id"
         },
         "packing_quality": {
           "type": "text",
@@ -1196,6 +1269,15 @@
           "type": "text",
           "notNull": true,
           "default": "Order Placed"
+        },
+        "stop_hub_id": {
+          "type": "uuid",
+          "notNull": false,
+          "references": "hubs.id"
+        },
+        "stop_left_at": {
+          "type": "timestamp with time zone",
+          "notNull": false
         },
         "total": {
           "type": "integer",

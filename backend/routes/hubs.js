@@ -378,8 +378,11 @@ router.patch('/:id', requirePermission('hub_management', 'edit'), async (req, re
     if (cur.is_active !== false) {
       const { data: live, error: liveErr } = await supabase
         .from('orders').select('code')
-        .eq('delivery_hub_id', req.params.id).eq('route', 'hub').eq('cancelled', false)
-        .in('status', ['VCO Verified', 'In Transit', 'At Hub'])
+        .eq('route', 'hub').eq('cancelled', false)
+        .or(`and(delivery_hub_id.eq.${req.params.id},status.in.("VCO Verified","In Transit","At Hub")),`
+          // Inside on the way to another hub, or sent here from one.
+          + `and(status.eq."In Transit",stop_hub_id.eq.${req.params.id},stop_left_at.is.null),`
+          + `and(status.eq."In Transit",next_hub_id.eq.${req.params.id})`)
         .order('created_at', { ascending: true }).limit(100);
       if (liveErr) {
         console.error('PATCH /hubs open parcel check failed:', liveErr.message);

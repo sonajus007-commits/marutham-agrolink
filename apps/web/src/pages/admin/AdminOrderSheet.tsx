@@ -267,6 +267,41 @@ function Body({ data, onChanged }: { data: OrderDetail; onChanged: () => void })
         <Row label={t('admin.orders.total')} value={fmtMoney(charges.total)} strong />
       </Section>
 
+      {o.hub_stops === null ? (
+        <p className="text-sm text-danger" role="alert">
+          {t('admin.hubStop.failed', 'The hub stops could not be loaded.')}
+        </p>
+      ) : o.hub_stops?.length ? (
+        <Section title={`🚚 ${t('admin.hubStop.section', 'Hubs on the way')}`}>
+          {o.hub_stops.map((s) => (
+            <div key={s.id} className="border-b border-border-subtle py-2 last:border-0">
+              <div className="text-sm font-bold text-fg">{s.hub?.name || '—'}</div>
+              <Row
+                label={t('admin.hubCheck.received', 'Received')}
+                value={fmtDate(s.arrived_at, i18n.language)}
+              />
+              <Row
+                label={t('admin.hubCheck.items', 'Items that arrived')}
+                value={`${s.items_received} / ${s.items_expected}`}
+              />
+              <Row
+                label={t('admin.hubCheck.condition', 'Condition')}
+                value={t(`admin.hubCheck.${s.condition}`, s.condition)}
+              />
+              <Row
+                label={t('admin.hubStop.sentOn', 'Sent on')}
+                value={
+                  s.left_at
+                    ? `${fmtDate(s.left_at, i18n.language)} → ${s.next_hub?.name || '—'}`
+                    : t('admin.hubStop.stillHere', 'Still there')
+                }
+              />
+              {s.note ? <p className="pt-1.5 text-2xs text-fg-muted">{s.note}</p> : null}
+            </div>
+          ))}
+        </Section>
+      ) : null}
+
       {o.hub_received_at ? (
         <Section title={`🏭 ${t('admin.hubCheck.section', 'Arrival at hub')}`}>
           <Row

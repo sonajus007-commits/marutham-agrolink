@@ -23,6 +23,7 @@ const {
 const { rollupToParent } = require('../utils/orderRollup');
 const { resolveTalukHubId } = require('../utils/hubResolver');
 const { HUB_CHECK_COLUMNS } = require('../utils/hubArrival');
+const { attachHubLegs } = require('../utils/hubStops');
 const { vcoQueueTerms } = require('../utils/vcoArea');
 const { computeAcceptDeadline } = require('../utils/acceptWindow');
 const { declineWholeParcel } = require('../utils/declineOrder');
@@ -737,7 +738,7 @@ router.get('/', async (req, res) => {
 
   // agent_id … delivery_hub_id: agent accept/decline + the hub-route collection agent
   // (migration 070). One literal on purpose — db:check-embeds resolves it statically.
-  const COLUMNS = 'id, code, consumer_name, district, village, delivery_village, total, status, stage, route, pay_method, pay_status, created_at, agent_name, dest_lat, dest_lng, delivery_attempts, cancel_reason, accept_deadline, partially_accepted, agent_id, agent_assign_status, agent_accept_deadline, collection_agent_id, collection_agent_name, collection_assign_status, collection_accept_deadline, agent_pickup_deadline, collection_pickup_deadline, collection_attempts, last_collection_failure, collection_visit_from, collection_visit_to, delivery_hub_id, delivery_district:delivery_address->>district';
+  const COLUMNS = 'id, code, consumer_name, district, village, delivery_village, total, status, stage, route, pay_method, pay_status, created_at, agent_name, dest_lat, dest_lng, delivery_attempts, cancel_reason, accept_deadline, partially_accepted, agent_id, agent_assign_status, agent_accept_deadline, collection_agent_id, collection_agent_name, collection_assign_status, collection_accept_deadline, agent_pickup_deadline, collection_pickup_deadline, collection_attempts, last_collection_failure, collection_visit_from, collection_visit_to, delivery_hub_id, pickup_hub_id, stop_hub_id, stop_left_at, next_hub_id, delivery_district:delivery_address->>district';
 
   /* Consumers also get a line-item count, for the dashboard's Recent Orders table.
    * It is an EMBEDDED AGGREGATE rather than a second fetch-and-group (the shape the
@@ -750,7 +751,7 @@ router.get('/', async (req, res) => {
 
   // The field app shows who to collect from and where (utils/fieldContacts).
   const wantsContacts = u.role === 'admin' && ['VCO', 'Delivery Agent'].includes(u.admin_role);
-  const CONTACT_COLUMNS = 'cancelled, seller_id, pickup_hub_id, agent_assigned_by, collection_assigned_by, verified_lat, verified_lng';
+  const CONTACT_COLUMNS = 'cancelled, seller_id, agent_assigned_by, collection_assigned_by, verified_lat, verified_lng';
 
   /* A split order exists as a parent AND its children, so every list has to say
    * which of the two it wants or it double-counts:
@@ -912,6 +913,16 @@ router.get('/', async (req, res) => {
     : data;
 
   if (wantsContacts) await attachFieldContacts(supabase, u, orders);
+
+  // The hub queue: where each parcel between hubs is, and what this hub can do with it.
+  if (route === 'hub' && u.role === 'admin') {
+    try {
+      await attachHubLegs(supabase, u, orders);
+    } catch (e) {
+      console.error('GET /orders hub legs failed:', e.message);
+      return res.status(500).json({ error: 'Could not fetch orders.' });
+    }
+  }
 
   // Flatten the aggregate away: PostgREST hands it back as order_items: [{ count: n }],
   // and an order with no lines arrives as [] rather than a zero row. item_count is
@@ -1127,6 +1138,15 @@ router.get('/:id', async (req, res) => {
   }
   if (req.user.role !== 'consumer' && !(await allowOrder(req, res, order))) return;
   const sellerView = req.user.role === 'farmer';
+  if (req.user.role === 'admin' && order.route === 'hub') {
+    const { data: stops, error: stopsErr } = await supabase
+      .from('hub_stops')
+      .select('id, arrived_at, items_received, items_expected, condition, note, left_at, hub:hubs!hub_stops_hub_id_fkey(name), next_hub:hubs!hub_stops_next_hub_id_fkey(name)')
+      .eq('order_id', order.id).order('arrived_at');
+    // null, not []: "could not be read" must not look like "no stops".
+    if (stopsErr) console.error(`Order ${order.id}: hub stops failed:`, stopsErr.message);
+    order.hub_stops = stopsErr ? null : stops || [];
+  }
   if (req.user.role !== 'admin') HUB_CHECK_COLUMNS.forEach((c) => delete order[c]);
 
   // Consumer contact + address (for delivery display and for falling back when

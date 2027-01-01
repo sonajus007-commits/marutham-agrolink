@@ -15,6 +15,20 @@ describe('hub queue grouping', () => {
     expect(q.ready.map((o) => o.id)).toEqual(['b']);
   });
 
+  it('sorts parcels passing through by what this hub can do (HUB-08)', () => {
+    const hub = { id: 'h', name: 'H' };
+    const leg = { at: null, to: null, last: hub, receive: [], can_send: false };
+    const q = groupHubQueue([
+      order({ id: 'in', status: 'In Transit', hub_leg: { ...leg, receive: [hub] } }),
+      order({ id: 'send', status: 'In Transit', hub_leg: { ...leg, at: hub, can_send: true } }),
+      order({ id: 'gone', status: 'In Transit', hub_leg: leg }),
+      order({ id: 'nohub', status: 'In Transit' }),
+    ]);
+    expect(q.arriving.map((o) => o.id)).toEqual(['in', 'nohub']);
+    expect(q.toSend.map((o) => o.id)).toEqual(['send']);
+    expect(q.passing.map((o) => o.id)).toEqual(['gone']);
+  });
+
   it('ignores stages the hub has no business with', () => {
     const q = groupHubQueue([
       order({ status: 'Packaged' }),

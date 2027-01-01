@@ -15,6 +15,7 @@ import { useToast } from '../../components/Toast';
 import { useAdminGeo } from './AdminGeoContext';
 import { AdminGeoFilter } from './AdminGeoFilter';
 import { HubCheckInModal } from './HubCheckInModal';
+import { HubSendModal } from './HubSendModal';
 import { FactoryDuo, TruckDuo } from '../../components/icons';
 
 /* Hub Incharge queue — the last section the legacy console still owned.
@@ -25,6 +26,9 @@ import { FactoryDuo, TruckDuo } from '../../components/icons';
  * NAMES the last-mile agent (POST /assign, no status change) and that agent scans
  * their own pickup (At Hub → Picked Up) out in the agent app. So the second button
  * here assigns; it does not advance the order.
+ *
+ * A parcel bound for another hub stops here first (HUB-08): the hub checks it in, then
+ * sends it on. Its status stays In Transit; `hub_leg` from the server says where it is.
  *
  * The list is fetched with ?route=hub and scoped server-side, so a District
  * Manager sees their district's hub and a Hub Incharge sees theirs. Stage rules
@@ -40,6 +44,7 @@ export function HubQueuePage() {
   const [error, setError] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState<Order | null>(null);
   const [dispatching, setDispatching] = useState<Order | null>(null);
+  const [sending, setSending] = useState<Order | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -63,7 +68,7 @@ export function HubQueuePage() {
   const { inGeoScope } = useAdminGeo();
   // Either end counts: a hub works parcels bound for it from another district too.
   const scoped = orders.filter((o) => inGeoScope(o.district) || inGeoScope(o.delivery_district));
-  const { arriving, ready } = groupHubQueue(scoped);
+  const { arriving, toSend, passing, ready } = groupHubQueue(scoped);
 
   return (
     <>
@@ -121,6 +126,26 @@ export function HubQueuePage() {
             )}
           </Section>
 
+          {toSend.length ? (
+            <Section title={t('admin.hubStop.sendSection', { count: toSend.length })}>
+              {toSend.map((o) => (
+                <HubCard
+                  key={o.id}
+                  order={o}
+                  tone="ready"
+                  toneLabel={t('admin.hubStop.goesOn', 'This parcel then goes on to {{hub}}.', {
+                    hub: o.hub_leg?.last?.name ?? '—',
+                  })}
+                  action={
+                    <Button block onClick={() => setSending(o)}>
+                      🚚 {t('admin.hubStop.send', 'Send on')}
+                    </Button>
+                  }
+                />
+              ))}
+            </Section>
+          ) : null}
+
           <Section title={t('admin.hub.readySection', { count: ready.length })}>
             {ready.length === 0 ? (
               <EmptyState icon="🏭">{t('admin.hub.noReady')}</EmptyState>
@@ -143,8 +168,37 @@ export function HubQueuePage() {
               ))
             )}
           </Section>
+
+          {passing.length ? (
+            <Section title={t('admin.hubStop.passingSection', { count: passing.length })}>
+              {passing.map((o) => (
+                <HubCard
+                  key={o.id}
+                  order={o}
+                  tone="arriving"
+                  toneLabel={
+                    o.hub_leg?.at
+                      ? t('admin.hubStop.isAt', 'At {{hub}}', { hub: o.hub_leg.at.name })
+                      : t('admin.hubStop.onWay', 'On the way to {{hub}}', {
+                          hub: (o.hub_leg?.to ?? o.hub_leg?.last)?.name ?? '—',
+                        })
+                  }
+                  action={null}
+                />
+              ))}
+            </Section>
+          ) : null}
         </div>
       )}
+
+      <HubSendModal
+        order={sending}
+        onClose={() => setSending(null)}
+        onDone={() => {
+          setSending(null);
+          void load();
+        }}
+      />
 
       <HubCheckInModal
         order={checkingIn}
@@ -214,7 +268,7 @@ function HubCard({
             {fmtDate(order.created_at, i18n.language)}
             {/* Arriving: who is bringing it in (the VCO → hub carrier). At the hub:
                 the last-mile agent, and whether they have accepted the job yet. */}
-            {tone === 'arriving' && order.collection_agent_name
+            {tone === 'arriving' && order.collection_agent_name && !order.stop_hub_id
               ? ` · 🚚 ${t('admin.hub.bringing', 'Bringing: {{name}}', { name: order.collection_agent_name })}`
               : ''}
             {tone !== 'arriving' && order.agent_name

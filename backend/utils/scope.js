@@ -99,6 +99,11 @@ async function hubInchargeIds(db, hubId) {
   return [...ids];
 }
 
+/** Does this order start, end, stop at, or head for one of `hubs`? */
+function orderAtHubs(order, hubs) {
+  return [order.pickup_hub_id, order.delivery_hub_id, order.stop_hub_id, order.next_hub_id].some((h) => hubs.includes(h));
+}
+
 /** Does this seller have goods in this order? A split child names them directly. */
 async function sellerOwnsOrder(db, user, order) {
   if (order.seller_id) return order.seller_id === user.id;
@@ -140,14 +145,14 @@ async function orderInScope(db, user, order) {
 
   if (role === 'Hub Manager') {
     const hubs = await managedHubIds(db, user);
-    if (hubs.length) return hubs.includes(order.pickup_hub_id) || hubs.includes(order.delivery_hub_id);
+    if (hubs.length) return orderAtHubs(order, hubs);
     return orderTouchesDistrict(order, homeDistrict(user));
   }
 
   if (DISTRICT_ROLES.has(role)) {
     if (orderTouchesDistrict(order, homeDistrict(user))) return true;
     const hubs = await managedHubIds(db, user);
-    return hubs.includes(order.pickup_hub_id) || hubs.includes(order.delivery_hub_id);
+    return orderAtHubs(order, hubs);
   }
 
   if (REGION_ROLES.has(role)) {
@@ -177,10 +182,15 @@ async function hubMayReceive(db, user, order) {
 
 /**
  * PostgREST .or() terms for the hub queue of someone who runs `hubs`: parcels bound for
- * those hubs, plus parcels no hub was named for that start or end in their district.
+ * those hubs or passing through them, plus parcels no hub was named for that start or end in their district.
  */
 function hubQueueFilter(user, hubs) {
-  const terms = [`delivery_hub_id.in.(${hubs.join(',')})`];
+  const list = hubs.join(',');
+  const terms = [
+    `delivery_hub_id.in.(${list})`,
+    // Passing through on the way to another hub (utils/hubStops).
+    `and(status.eq."In Transit",or(pickup_hub_id.in.(${list}),stop_hub_id.in.(${list}),next_hub_id.in.(${list})))`,
+  ];
   const district = String(homeDistrict(user) || '').replace(/"/g, '');
   if (district) {
     terms.push(

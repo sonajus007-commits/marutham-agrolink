@@ -14,6 +14,7 @@
 
 const { inChunks } = require('./paging');
 const { toCoord } = require('./geo');
+const { dropHubId } = require('./hubStops');
 
 const SELLER_STATUSES = new Set(['Order Received', 'Order Accepted', 'Packed', 'VCO Verified']);
 const LIVE_STATUSES = new Set([...SELLER_STATUSES, 'In Transit', 'At Hub']);
@@ -67,7 +68,7 @@ function needsOf(user, order) {
   return {
     sellers: isVCO && SELLER_STATUSES.has(order.status),
     pickup,
-    dropHub: hub && onCollection && ['VCO Verified', 'In Transit'].includes(order.status),
+    dropHub: hub && onCollection && !order.stop_hub_id && ['VCO Verified', 'In Transit'].includes(order.status),
   };
 }
 
@@ -94,8 +95,8 @@ async function attachFieldContacts(db, user, orders) {
     const [lines, hubs, villageVcos, hubVcos] = await Promise.all([
       rows('Order seller', forSellers.map((o) => o.id), (ids) =>
         db.from('order_items').select('id, order_id, farmer_id').in('order_id', ids).order('id')),
-      rows('Hub', uniq(forHub.map((o) => o.delivery_hub_id)), (ids) =>
-        db.from('hubs').select(`id, name, lat, lng, hub_incharge_id, ${ADDRESS}`).in('id', ids).order('id')),
+      rows('Hub', uniq(forHub.flatMap((o) => [o.delivery_hub_id, o.pickup_hub_id])), (ids) =>
+        db.from('hubs').select(`id, name, lat, lng, hub_incharge_id, is_active, ${ADDRESS}`).in('id', ids).order('id')),
       rows('Village VCO', uniq(forVco.map((o) => o.village)), (villages) =>
         activeVcos().in('village_town', villages).order('id')),
       rows('Hub VCO', uniq(forVco.map((o) => o.pickup_hub_id)), (ids) =>
@@ -120,8 +121,9 @@ async function attachFieldContacts(db, user, orders) {
         address: addressOf(s), ...pin(s.farm_lat, s.farm_lng),
       };
     };
-    const hubContact = (order) => {
-      const h = hubById.get(order.delivery_hub_id);
+    const closed = new Set(hubs.filter((h) => h.is_active === false).map((h) => h.id));
+    const hubContact = (order, id = order.delivery_hub_id) => {
+      const h = hubById.get(id);
       return h ? {
         kind: 'hub', name: h.name, phone: phoneOf(person.get(h.hub_incharge_id)),
         address: addressOf(h), ...pin(h.lat, h.lng),
@@ -152,7 +154,7 @@ async function attachFieldContacts(db, user, orders) {
       order.contacts = {
         ...(need.sellers ? { sellers: sellerIds.get(order.id).map(sellerContact).filter(Boolean) } : {}),
         ...(need.pickup ? { pickup: need.pickup === 'hub' ? hubContact(order) : vcoContact(order) } : {}),
-        ...(need.dropHub ? { drop_hub: hubContact(order) } : {}),
+        ...(need.dropHub ? { drop_hub: hubContact(order, dropHubId(order, closed)) } : {}),
       };
     }
   } catch (e) {
