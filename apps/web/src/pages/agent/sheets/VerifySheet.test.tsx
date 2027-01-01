@@ -16,6 +16,11 @@ vi.mock('../../../auth/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'v1', role: 'admin', admin_role: 'VCO' } }),
 }));
 vi.mock('../../../native/geolocation', () => ({ getCurrentPosition: async () => null }));
+vi.mock('../../../components/PhotoCapture', () => ({
+  PhotoCapture: ({ onChange }: { onChange: (v: string) => void }) => (
+    <button onClick={() => onChange('data:image/jpeg;base64,AA')}>mock photo</button>
+  ),
+}));
 vi.mock('@marutham/api-client', async (orig) => {
   const actual = await orig<typeof import('@marutham/api-client')>();
   return {
@@ -96,9 +101,13 @@ describe('VerifySheet', () => {
         'poor_quality',
       );
     }
+    const cta = screen.getByRole('button', { name: /Reject and cancel order/ });
+    expect(screen.getByText(/Add a photo before rejecting/)).toBeInTheDocument();
+    expect(cta).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'mock photo' }));
     expect(screen.getByText(/This cancels the order/)).toBeInTheDocument();
     expect(screen.queryByText('Delivery route')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Reject and cancel order/ }));
+    await user.click(cta);
     await waitFor(() => expect(verify).toHaveBeenCalled());
   });
 

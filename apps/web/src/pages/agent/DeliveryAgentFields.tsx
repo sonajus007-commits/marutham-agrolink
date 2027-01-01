@@ -1,17 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, type ServiceArea } from '@marutham/api-client';
-import { getCurrentPosition } from '../../native/geolocation';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { OfficeHubCard } from '../../components/OfficeHubCard';
 
-/** Today's date in IST as 'YYYY-MM-DD' — must match the server's istDateToday(). */
-function istToday(): string {
-  return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-/* Delivery-Agent-only profile block: the daily "ready" switch, the read-only work
+/* Delivery-Agent-only profile block: the read-only work
  * location (from the staff master), the taluk-grouped coverage editor, and the
  * hub the agent is responsible to. VCOs never see this (they have no delivery run).
  */
@@ -27,8 +21,6 @@ export function DeliveryAgentFields() {
   const [areas, setAreas] = useState<ServiceArea[]>([]);
   const [addTaluk, setAddTaluk] = useState('');
   const [villageInputs, setVillageInputs] = useState<Record<string, string>>({});
-  const [ready, setReady] = useState(false);
-  const [savingReady, setSavingReady] = useState(false);
 
   // Seed the editable state from the current user (and after any save).
   useEffect(() => {
@@ -41,7 +33,6 @@ export function DeliveryAgentFields() {
           }))
         : [],
     );
-    setReady(user.available_date === istToday());
   }, [user]);
 
   // Taluks for the agent's district (cascaded from the locations tree) + the hubs.
@@ -83,29 +74,6 @@ export function DeliveryAgentFields() {
     }
   }
 
-  async function toggleReady() {
-    const next = !ready;
-    setSavingReady(true);
-    setReady(next); // optimistic
-    const body: Record<string, unknown> = { available: next };
-    if (next) {
-      // Best-effort GPS — the agent can be ready even if location is declined.
-      const pos = await getCurrentPosition();
-      if (pos) {
-        body.agent_lat = pos.lat;
-        body.agent_lng = pos.lng;
-      }
-    }
-    const ok = await patch(
-      body,
-      next
-        ? t('agent.cover.readyOn', 'You are marked ready for delivery today.')
-        : t('agent.cover.readyOff', 'You are marked off duty.'),
-    );
-    if (!ok) setReady(!next); // revert on failure
-    setSavingReady(false);
-  }
-
   function addArea() {
     const tk = addTaluk.trim();
     if (!tk || coveredTaluks.has(tk)) return;
@@ -142,57 +110,6 @@ export function DeliveryAgentFields() {
 
   return (
     <>
-      {/* Daily readiness — the field worker's one-tap action each morning. */}
-      <div className="a-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--forest)' }}>
-              🚦 {t('agent.cover.readyTitle', 'Ready for delivery today')}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--gray)', marginTop: 2 }}>
-              {ready
-                ? t('agent.cover.readyHintOn', 'VCOs and hubs can assign you orders today.')
-                : t(
-                    'agent.cover.readyHintOff',
-                    'Turn on each day you are available. Clears overnight.',
-                  )}
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={ready}
-            disabled={savingReady}
-            onClick={toggleReady}
-            aria-label={t('agent.cover.readyTitle', 'Ready for delivery today')}
-            style={{
-              width: 58,
-              height: 32,
-              borderRadius: 16,
-              border: '1px solid var(--tint-300)',
-              background: ready ? 'var(--forest)' : 'var(--surface-muted)',
-              position: 'relative',
-              cursor: savingReady ? 'wait' : 'pointer',
-              flexShrink: 0,
-              transition: 'background 0.15s',
-            }}
-          >
-            <span
-              style={{
-                position: 'absolute',
-                top: 3,
-                left: ready ? 29 : 3,
-                width: 24,
-                height: 24,
-                borderRadius: '50%',
-                background: 'var(--white)',
-                transition: 'left 0.15s',
-              }}
-            />
-          </button>
-        </div>
-      </div>
-
       {/* Work location — read-only, from the staff master. */}
       <div className="a-card">
         <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--forest)', marginBottom: 10 }}>

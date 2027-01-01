@@ -5,6 +5,7 @@ const { requirePermission, scopeFor } = require('../middleware/permissions');
 const notify = require('../utils/notify');
 const { validateStaffEmployment } = require('../utils/employeeValidation');
 const { geocodeAddress, geocodingEnabled } = require('../utils/geocode');
+const { holdingsOf, isEmpty, holdingBody, settleHoldings } = require('../utils/staffHoldings');
 
 // Address columns that, when an admin edits them, may need a fresh geocoded pin.
 const ADDRESS_KEYS = [
@@ -73,8 +74,9 @@ router.get('/', requirePermission('user_management', 'view'), async (req, res) =
 
 const ACCOUNT_STATUSES = ['active', 'suspended', 'blocked'];
 
-// Shared status-change logic: validates, updates, and records history.
-async function changeUserStatus(adminId, targetId, newStatus, reason) {
+// Shared status-change logic: validates, updates, and records history. Stopping a staff
+// account that still holds parcels, jobs or recent COD cash answers 409 until `force`.
+async function changeUserStatus(adminId, targetId, newStatus, reason, force = false) {
   if (!ACCOUNT_STATUSES.includes(newStatus)) {
     return { code: 400, body: { error: `status must be one of: ${ACCOUNT_STATUSES.join(', ')}.` } };
   }
@@ -85,10 +87,27 @@ async function changeUserStatus(adminId, targetId, newStatus, reason) {
   // A removed account has no status to change — blocking or unblocking one is
   // meaningless, and would put a misleading row in their status history.
   const { data: target, error: fErr } = await supabase
-    .from('users').select('id, fname, status').eq('id', targetId).is('deleted_at', null).maybeSingle();
+    .from('users').select('id, fname, lname, role, status').eq('id', targetId).is('deleted_at', null).maybeSingle();
   if (fErr || !target) return { code: 404, body: { error: 'User not found.' } };
   if (target.status === newStatus) {
     return { code: 409, body: { error: `User is already ${newStatus}.` } };
+  }
+
+  // From active only: a suspended account being blocked was already settled.
+  let holdings = null;
+  if (target.role === 'admin' && target.status === 'active') {
+    try {
+      holdings = await holdingsOf(supabase, targetId);
+    } catch (e) {
+      console.error(`Holdings of ${targetId} could not be read:`, e.message);
+      // An urgent block must still go through when this cannot be answered.
+      if (!force) {
+        return { code: 500, body: { error: 'Could not check what this person still holds. Please try again.' } };
+      }
+    }
+    if (holdings && !isEmpty(holdings) && !force) {
+      return { code: 409, body: holdingBody(holdings, target.fname || 'This person', true) };
+    }
   }
 
   const update = { status: newStatus, updated_at: new Date().toISOString() };
@@ -106,6 +125,8 @@ async function changeUserStatus(adminId, targetId, newStatus, reason) {
     reason: reason && reason.trim() ? reason.trim() : null, changed_by: adminId,
   }).then(() => {}, () => {});
 
+  if (holdings) await settleHoldings(supabase, holdings, target, newStatus);
+
   return { code: 200, body: { message: `User status changed to ${newStatus}.`, user: data } };
 }
 
@@ -115,7 +136,7 @@ router.patch('/:id/status', requirePermission('user_management', 'edit'), async 
   if (!(await withinUserScope(req.user, req.params.id))) {
     return res.status(403).json({ error: 'You may only manage staff accounts.' });
   }
-  const result = await changeUserStatus(req.user.id, req.params.id, req.body.status, req.body.reason);
+  const result = await changeUserStatus(req.user.id, req.params.id, req.body.status, req.body.reason, req.body.force === true);
   res.status(result.code).json(result.body);
 });
 
@@ -208,7 +229,7 @@ router.patch('/:id/block', requirePermission('user_management', 'edit'), async (
   if (!(await withinUserScope(req.user, req.params.id))) {
     return res.status(403).json({ error: 'You may only manage staff accounts.' });
   }
-  const result = await changeUserStatus(req.user.id, req.params.id, 'blocked', req.body.reason);
+  const result = await changeUserStatus(req.user.id, req.params.id, 'blocked', req.body.reason, req.body.force === true);
   res.status(result.code).json(result.body);
 });
 router.patch('/:id/unblock', requirePermission('user_management', 'edit'), async (req, res) => {

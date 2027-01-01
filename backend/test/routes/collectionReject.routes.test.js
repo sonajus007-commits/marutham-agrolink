@@ -38,7 +38,10 @@ afterEach(async () => {
 const mount = async (d, user = VCO) => { app = await mountRoute('delivery', { supabase: d, user }); };
 
 const PART = { items: [{ id: 'i1', reject_reason: 'spoiled' }, { id: 'i2', verified_qty: 1 }] };
-const ALL = { items: [{ id: 'i1', reject_reason: 'spoiled' }, { id: 'i2', reject_reason: 'wrong_item' }] };
+const ALL = {
+  items: [{ id: 'i1', reject_reason: 'spoiled' }, { id: 'i2', reject_reason: 'wrong_item' }],
+  proof_photos: ['data:image/jpeg;base64,AAAA'],
+};
 
 test('a refused line comes off the bill and the rest is verified', async () => {
   const d = db(order());
@@ -149,4 +152,15 @@ test('a failed database write reports an error, not a rejection', async () => {
   await mount(d);
   assert.equal((await app.post('/o1/scan', ALL)).status, 500);
   assert.equal(notifs(d).length, 0);
+});
+
+test('refusing the whole order needs a photo, unless the seller had none of it', async () => {
+  const d = db(order());
+  await mount(d);
+  const res = await app.post('/o1/scan', { items: ALL.items });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.reason, 'photo_required');
+  assert.equal(d.callsTo('orders', 'update').length, 0);
+  const none = ['i1', 'i2'].map((id) => ({ id, reject_reason: 'not_available' }));
+  assert.equal((await app.post('/o1/scan', { items: none })).status, 200);
 });

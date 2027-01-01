@@ -221,7 +221,7 @@ export function VerifySheet({
       // The stage guard matters most here: replayed a stage late, this same body would
       // land on the pick-up branch and make the VCO the delivery agent, silently
       // discarding the route and agent they chose.
-      await api.verifyOrderOffline(orderId, stage, {
+      const res = await api.verifyOrderOffline(orderId, stage, {
         route,
         // One agent per route — never both: each picker is pre-seeded on load, so the
         // hidden one's selection must not ride along when the toggle changes.
@@ -240,8 +240,13 @@ export function VerifySheet({
       toast(
         allRejected
           ? t('agent.reject.done', 'Parcel rejected. The order is cancelled.')
-          : t('agent.verify.done', 'Order verified.'),
-        'ok',
+          : res.note
+            ? t(
+                'agent.verify.doneNoAgent',
+                'Verified, but that agent is off duty. Pick another agent.',
+              )
+            : t('agent.verify.done', 'Order verified.'),
+        res.note ? 'er' : 'ok',
       );
       onChanged();
     } catch (e) {
@@ -261,6 +266,10 @@ export function VerifySheet({
   const openCount = items.filter((it) => !isLineDone(checks[it.id])).length;
   // Every line refused: nothing travels, so the order is cancelled instead of verified.
   const allRejected = items.length > 0 && items.every((it) => checks[it.id]?.reject);
+  // Rejecting everything costs the seller, so it needs a photo, unless there was nothing
+  // there to photograph. The server holds the same rule.
+  const needsPhoto =
+    allRejected && !photos.length && items.some((it) => checks[it.id]?.reject !== 'not_available');
 
   const packingLabel = (q: PackingQuality) =>
     ({
@@ -566,6 +575,10 @@ export function VerifySheet({
                     defaultValue: 'Check {{count}} more item(s).',
                   })}
                 </span>
+              ) : needsPhoto ? (
+                <span className="verify-gate" role="status">
+                  📷 {t('agent.reject.needPhoto', 'Add a photo before rejecting the whole order.')}
+                </span>
               ) : allRejected ? (
                 <span className="verify-gate" role="status">
                   ⚠{' '}
@@ -587,7 +600,7 @@ export function VerifySheet({
                 fontSize: 14,
               }}
               onClick={confirm}
-              disabled={busy || openCount > 0}
+              disabled={busy || openCount > 0 || needsPhoto}
             >
               {busy
                 ? `⏳ ${t('agent.verify.busy', 'Verifying…')}`

@@ -31,6 +31,7 @@ const {
   REJECT_REASONS, NOT_READY_REASONS, has: hasReason, sellerIdsOf,
   rejectWholeParcel, takeOffRejected, settleRejectedLines,
 } = require('../utils/collectionReject');
+const { onDutyIds } = require('../utils/duty');
 const platform = require('../config/platform');
 const { orderInScope, hubMayReceive, hubInchargeIds, canOverrideStatus } = require('../utils/scope');
 const {
@@ -835,12 +836,13 @@ function hubInchargeIdsFor(order) {
   return hubInchargeIds(supabase, order.delivery_hub_id || order.pickup_hub_id);
 }
 
-// Load + validate an agent for `leg`. Returns { agent } or { status, body } to send.
+// Load + validate an agent for `leg`. Returns { agent, onDuty, serves? } or { status, body }
+// to send. Someone taking the job themselves is on duty by doing so.
 async function loadAssignableAgent(agentId, order, leg, assigner) {
   const { data: agent, error } = await supabase
     .from('users')
     .select(
-      'id, fname, lname, phone, agent_vehicle, role, admin_role, can_deliver, ' +
+      'id, fname, lname, phone, agent_vehicle, role, admin_role, can_deliver, status, ' +
         'district, service_areas, service_villages',
     )
     .eq('id', agentId)
@@ -851,9 +853,12 @@ async function loadAssignableAgent(agentId, order, leg, assigner) {
     return { status: 500, body: { error: 'Could not look up that agent. Please try again.' } };
   }
   if (!agent) return { status: 404, body: { error: 'Agent not found.' } };
+  if (agent.status && agent.status !== 'active') {
+    return { status: 400, body: { error: `${fullName(agent)}'s account is ${agent.status}.`, reason: 'inactive' } };
+  }
   // A VCO carrying a parcel to the hub themselves needs no delivery flag — it is
   // their own collection run.
-  if (leg === 'collection' && agent.id === assigner.id && assigner.admin_role === 'VCO') return { agent };
+  if (leg === 'collection' && agent.id === assigner.id && assigner.admin_role === 'VCO') return { agent, onDuty: true };
   if (leg === 'collection' && agent.admin_role !== 'Delivery Agent') {
     return { status: 400, body: { error: `${fullName(agent)} is not a Delivery Agent.`, reason: 'role' } };
   }
@@ -864,7 +869,16 @@ async function loadAssignableAgent(agentId, order, leg, assigner) {
     console.error(`Order ${order.id}: agent district lookup failed:`, e.message);
     return { status: 500, body: { error: 'Could not check the delivery area. Please try again.' } };
   }
-  return { agent, serves: agentServesOrder(agent, order, district) };
+  let onDuty = agent.id === assigner.id;
+  if (!onDuty) {
+    try {
+      onDuty = (await onDutyIds(supabase, [agent.id])).has(agent.id);
+    } catch (e) {
+      console.error(`Order ${order.id}: duty lookup failed:`, e.message);
+      return { status: 500, body: { error: 'Could not check who is on duty. Please try again.' } };
+    }
+  }
+  return { agent, onDuty, serves: agentServesOrder(agent, order, district) };
 }
 
 router.post('/:id/scan', async (req, res) => {
@@ -975,6 +989,14 @@ router.post('/:id/scan', async (req, res) => {
 
     // Nothing left to travel: the parcel ends here.
     if (rejected.length && !lines.length) {
+      // It costs the seller the sale and their score, so it needs evidence. With nothing
+      // there at all, there is nothing to photograph.
+      if (rejected.some((l) => rejectCode(l) !== 'not_available') && !hasUsableProof(req.body)) {
+        return res.status(400).json({
+          error: 'Take a photo of the produce before rejecting the whole order.',
+          reason: 'photo_required',
+        });
+      }
       let out;
       try {
         out = await rejectWholeParcel(order, rejected, rejectCode, req.user);
@@ -1048,14 +1070,21 @@ router.post('/:id/scan', async (req, res) => {
     const assignLeg = effectiveRoute === 'hub' ? 'collection' : 'agent';
     const pickedId = assignLeg === 'collection' ? collection_agent_id : agent_id;
     let assigned = null;
+    let offDuty = null;
     if (pickedId) {
       const r = await loadAssignableAgent(pickedId, order, assignLeg, req.user);
       if (r.status) return res.status(r.status).json(r.body);
       if (r.serves && !r.serves.ok) {
         return res.status(400).json({ error: coverageBlockMessage(fullName(r.agent), r.serves), reason: r.serves.reason });
       }
-      assigned = r.agent;
-      Object.assign(extra, assignFields(assignLeg, r.agent, req.user.id));
+      // Gone off duty since the VCO picked them (a verify can sit in the offline queue for
+      // hours). The weighing still stands; only the agent has to be chosen again.
+      if (r.onDuty) {
+        assigned = r.agent;
+        Object.assign(extra, assignFields(assignLeg, r.agent, req.user.id));
+      } else {
+        offDuty = r.agent;
+      }
     }
 
     let taken = null;
@@ -1069,6 +1098,22 @@ router.post('/:id/scan', async (req, res) => {
     }
 
     result = await advanceStage(order, `VCO ${req.user.fname}`, extra);
+
+    if (offDuty && !result.error && !result.conflict) {
+      const { error: offErr } = await supabase.from('order_history').insert({
+        order_id: order.id,
+        label: 'Agent not assigned',
+        note: `${fullName(offDuty)} is off duty, so this order still needs an agent.`,
+      });
+      if (offErr) console.error(`Order ${order.id}: off-duty history failed:`, offErr.message);
+      await notify(req.user.id, {
+        type: 'agent_job_released',
+        title: 'Assign another agent',
+        body: `Order ${order.code} is verified, but ${fullName(offDuty)} is off duty. Please pick another agent.`,
+        data: { order_id: order.id, code: order.code, leg: assignLeg },
+      });
+      result.note = `${fullName(offDuty)} is off duty. Pick another agent.`;
+    }
 
     if (taken) {
       if (result.error || result.conflict) await restoreLines(order, rejected);
@@ -1258,7 +1303,7 @@ router.post('/:id/scan', async (req, res) => {
   if (result.conflict) return conflictResponse(res);
   if (result.error) return res.status(500).json({ error: result.error });
 
-  res.json({ ok: true, message: `Order advanced to: ${result.newStatus}.`, newStatus: result.newStatus });
+  res.json({ ok: true, message: `Order advanced to: ${result.newStatus}.`, newStatus: result.newStatus, ...(result.note ? { note: result.note } : {}) });
 });
 
 // ── POST /orders/:id/collection-failed  (VCO / senior admin) ─────────────────
@@ -1767,6 +1812,13 @@ router.post('/:id/assign', async (req, res) => {
       can_override: isSeniorAdmin(req.user.admin_role),
     });
   }
+  if (!r.onDuty && !override) {
+    return res.status(400).json({
+      error: `${agentName} is off duty. Ask them to check in, or pick another agent.`,
+      reason: 'off_duty',
+      can_override: isSeniorAdmin(req.user.admin_role),
+    });
+  }
   const overrode = !serves.ok && override;
 
   const { data: updated, error: ue } = await supabase
@@ -1790,7 +1842,7 @@ router.post('/:id/assign', async (req, res) => {
   // explicitly so the record answers "who assigned this, and did they know?".
   const overrideNote = overrode
     ? ` — OUT-OF-REGION OVERRIDE (${serves.reason}): agent serves ${serves.agentRegion || 'another area'}`
-    : '';
+    : r.onDuty ? '' : ' — while off duty (override)';
   const c = LEG_COLS[leg];
   const replaced = order[c.id] && order[c.id] !== agent.id ? ` (replacing ${order[c.name] || 'the previous agent'})` : '';
   const { error: histErr } = await supabase.from('order_history').insert({
@@ -2016,7 +2068,7 @@ router.get('/:id/eligible-agents', async (req, res) => {
     .from('users')
     .select(
       'id, fname, lname, phone, agent_vehicle, village_town, service_villages, ' +
-        'service_areas, hub_id, taluk, available_date, agent_lat, agent_lng, district, ' +
+        'service_areas, hub_id, taluk, agent_lat, agent_lng, district, ' +
         'admin_role, can_deliver',
     )
     .eq('role', 'admin')
@@ -2030,8 +2082,13 @@ router.get('/:id/eligible-agents', async (req, res) => {
   const { data: all, error: ae } = await poolQuery;
   if (ae) return res.status(500).json({ error: ae.message });
 
-  // ready-today ⇔ available_date === today (IST). The business runs in one tz.
-  const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  let onDuty;
+  try {
+    onDuty = await onDutyIds(supabase, (all || []).map((a) => a.id));
+  } catch (e) {
+    console.error(`Order ${order.id}: duty lookup failed:`, e.message);
+    return res.status(500).json({ error: 'Could not check who is on duty. Please try again.' });
+  }
   const vlc = (village || '').toLowerCase();
   const tlc = (taluk || '').toLowerCase();
   const oLat = origin ? origin.lat : null;
@@ -2085,7 +2142,7 @@ router.get('/:id/eligible-agents', async (req, res) => {
       service_villages: a.service_villages || [],
       hub_id: a.hub_id || null,
       same_hub: !!(legHubId && a.hub_id && a.hub_id === legHubId),
-      ready_today: a.available_date === today,
+      ready_today: onDuty.has(a.id),
       covers_village: cv,
       covers_taluk: ct,
       distance_m,

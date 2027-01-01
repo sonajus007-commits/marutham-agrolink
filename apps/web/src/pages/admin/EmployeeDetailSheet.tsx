@@ -6,6 +6,7 @@ import { fmtDate, fmtDateShort } from '@marutham/lib';
 import { useToast } from '../../components/Toast';
 import { AuditLogList } from './HistoryPanels';
 import { BAND_LABEL } from './employeeOptions';
+import { HoldingsDialog, holdingBlock, type HoldingBlock } from './HoldingsDialog';
 
 export const EMP_APPROVAL_TONE: Record<string, string> = {
   pending: 'var(--warning-strong)',
@@ -114,6 +115,7 @@ function Body({
   const [busy, setBusy] = useState(false);
   const [showReject, setShowReject] = useState(false);
   const [showRemove, setShowRemove] = useState(false);
+  const [holding, setHolding] = useState<HoldingBlock | null>(null);
   const [reason, setReason] = useState('');
   // Whether a login actually exists, resolved when the confirm opens rather than
   // guessed from the Employee ID — having an ID does NOT mean a login was ever created.
@@ -178,6 +180,12 @@ function Body({
       toast(res.message || t('admin.emp.done'), 'ok');
       onDone();
     } catch (e) {
+      const block = holdingBlock(e);
+      if (block) {
+        setShowRemove(false);
+        setHolding(block);
+        return;
+      }
       toast(e instanceof Error ? e.message : 'Action failed', 'er');
     } finally {
       setBusy(false);
@@ -460,6 +468,15 @@ function Body({
         </p>
         <p className="mt-2 text-2xs text-fg-muted">{t('admin.emp.removeKeepsRecord')}</p>
       </Modal>
+
+      <HoldingsDialog
+        block={holding}
+        name={name}
+        confirmLabel={t('admin.hold.removeAnyway', 'Remove anyway')}
+        busy={busy}
+        onConfirm={() => void run(() => api.removeEmployee(emp.id!, true))}
+        onClose={() => setHolding(null)}
+      />
 
       <Modal
         open={showReject}

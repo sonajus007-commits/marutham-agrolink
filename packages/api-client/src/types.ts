@@ -200,6 +200,8 @@ export interface RegisterResponse {
 export interface ScanResponse {
   message?: string;
   newStatus?: string;
+  /** Something the caller still has to do, e.g. the chosen agent was off duty. */
+  note?: string;
 }
 
 export interface EligibleAgent {
@@ -598,6 +600,18 @@ export interface EmployeesResponse {
 /** Removing an employee also revokes the login joined to their Employee ID — if they
  *  ever had one. `login_revoked` is false when there was no login to revoke, which is
  *  the ordinary case for staff who never got an account. */
+/** What a staff member still has, sent with the 409 that stops a block or removal. */
+export interface StaffHoldings {
+  /** Order codes of parcels physically with them. */
+  in_hand: string[];
+  /** Order codes of jobs they have not collected. */
+  jobs: string[];
+  cod_count: number;
+  /** COD collected in the last `cod_days` days, in rupees. */
+  amount: string;
+  cod_days: number;
+}
+
 export interface RemoveEmployeeResponse {
   message: string;
   login_revoked: boolean;

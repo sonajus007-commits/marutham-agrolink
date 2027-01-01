@@ -102,6 +102,7 @@ async function mountRoute(routeModule, { supabase, user = null }) {
                    path.join(__dirname, '..', '..', 'utils', 'orderRollup.js'),
                    path.join(__dirname, '..', '..', 'utils', 'declineOrder.js'),
                    path.join(__dirname, '..', '..', 'utils', 'collectionReject.js'),
+                   path.join(__dirname, '..', '..', 'utils', 'staffHoldings.js'),
                    // The phone-push sender reads device_tokens through the client too.
                    path.join(__dirname, '..', '..', 'utils', 'push.js')]) {
     delete require.cache[p];

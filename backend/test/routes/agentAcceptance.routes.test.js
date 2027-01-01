@@ -30,6 +30,7 @@ function db(o, more = {}) {
     'orders:update': (ctx) => ({ data: [{ ...o, ...ctx.payload }] }),
     'order_items:select': { data: [{ id: 'i1', name: 'Tomatoes', qty: 5, farmer_id: 'f1' }] },
     'users:select': { data: [RAVI_ROW] },
+    'staff_attendance:select': { data: [{ user_id: 'a1', checked_in_at: '2027-01-01T01:00:00Z', checked_out_at: null }] },
     'hubs:select': { data: [{ id: 'hub9', name: 'Pudukkottai Hub' }] },
     ...more,
   });

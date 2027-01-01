@@ -27,6 +27,7 @@ const dbFor = (order, extra = {}) => fakeSupabase({
   'order_items:select': { data: [] },
   'notifications:insert': { data: [] },
   'users:select': { data: [LOCAL, FAR] },
+  'staff_attendance:select': { data: [LOCAL, FAR].map((a) => ({ user_id: a.id, checked_in_at: 'x', checked_out_at: null })) },
   'hubs:select': { data: [{ id: 'hub-chennai', name: 'Chennai Hub', district: 'Chennai' }] },
   ...extra,
 });

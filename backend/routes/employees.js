@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { requirePermission, can, roleIdForAdminRole } = require('../middleware/permissions');
 const { stateCode } = require('../utils/codeGen');
 const { loginRoleForDesignation } = require('../utils/designationRole');
+const { holdingsOf, isEmpty, holdingBody, settleHoldings } = require('../utils/staffHoldings');
 
 const router = express.Router();
 
@@ -437,6 +438,29 @@ router.delete('/:id', requirePermission('employee_management', 'delete'), async 
     return res.status(400).json({ error: 'You cannot remove your own employee record. Ask another HR Admin or Head Office to do it.' });
   }
 
+  // What their login still holds. Parcels in hand stop the removal outright; jobs and recent
+  // COD cash need the admin to confirm (?force=1).
+  let login = null;
+  let holdings = null;
+  if (emp.emp_id) {
+    const { data, error: loginErr } = await supabase
+      .from('users').select('id, fname, lname').eq('emp_id', emp.emp_id).is('deleted_at', null).limit(1);
+    if (loginErr) return res.status(500).json({ error: 'Could not look up their login. Please try again.' });
+    login = (data || [])[0] || null;
+  }
+  if (login) {
+    try {
+      holdings = await holdingsOf(supabase, login.id);
+    } catch (e) {
+      console.error(`Holdings of ${login.id} could not be read:`, e.message);
+      return res.status(500).json({ error: 'Could not check what this person still holds. Nothing was removed.' });
+    }
+    const canForce = !holdings.in_hand.length;
+    if (!isEmpty(holdings) && !(canForce && req.query.force === '1')) {
+      return res.status(409).json(holdingBody(holdings, emp.fname || 'This person', canForce));
+    }
+  }
+
   const stamp = { deleted_at: new Date().toISOString(), deleted_by: req.user.id };
 
   // 1. Revoke the login, if one exists. requireAuth re-reads the user row on every
@@ -455,6 +479,7 @@ router.delete('/:id', requirePermission('employee_management', 'delete'), async 
     }
     login_revoked = (revoked || []).length > 0;
   }
+  if (login_revoked && holdings) await settleHoldings(supabase, holdings, login, 'removed');
 
   // 2. Hide the tracker record.
   const { data, error } = await supabase

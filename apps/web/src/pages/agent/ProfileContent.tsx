@@ -248,7 +248,7 @@ export function ProfileContent({ isVCO }: { isVCO: boolean }) {
       </div>
 
       {/* A VCO's office hub (read-only). A Delivery Agent gets the same card inside
-          DeliveryAgentFields, alongside their coverage and daily readiness. */}
+          DeliveryAgentFields, alongside their coverage. */}
       {isVCO ? <OfficeHubCard /> : <DeliveryAgentFields />}
 
       {/* Change password */}

@@ -3,18 +3,10 @@ const supabase = require('../db/supabase');
 const { requireAuth } = require('../middleware/auth');
 const { can } = require('../middleware/permissions');
 const { validateBody, z } = require('../middleware/validate');
+const { isFieldStaff, istDate, checkIn, checkOut } = require('../utils/duty');
 
 const router = express.Router();
 router.use(requireAuth);
-
-// Who works shifts in the field. Only these roles check in/out for themselves.
-const FIELD_ROLES = ['VCO', 'Delivery Agent', 'Hub Incharge', 'Hub Manager'];
-const isFieldStaff = (u) => u.role === 'admin' && FIELD_ROLES.includes(u.admin_role);
-
-// IST work day (the business runs in one timezone).
-function istDate() {
-  return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-}
 
 const coordSchema = z
   .object({
@@ -28,23 +20,7 @@ router.post('/check-in', validateBody(coordSchema), async (req, res) => {
   if (!isFieldStaff(req.user)) {
     return res.status(403).json({ error: 'Only field staff check in for duty.' });
   }
-  const work_date = istDate();
-  const row = {
-    user_id: req.user.id,
-    work_date,
-    checked_in_at: new Date().toISOString(),
-    checked_out_at: null, // a fresh check-in clears any earlier check-out that day
-    district: req.user.district || null,
-    admin_role: req.user.admin_role || null,
-  };
-  if (typeof req.body.lat === 'number') row.check_in_lat = req.body.lat;
-  if (typeof req.body.lng === 'number') row.check_in_lng = req.body.lng;
-
-  const { data, error } = await supabase
-    .from('staff_attendance')
-    .upsert(row, { onConflict: 'user_id,work_date' })
-    .select()
-    .single();
+  const { data, error } = await checkIn(supabase, req.user, req.body);
   if (error) {
     console.error('POST /attendance/check-in error:', error);
     return res.status(500).json({ error: 'Could not check in. Please try again.' });
@@ -57,15 +33,7 @@ router.post('/check-out', async (req, res) => {
   if (!isFieldStaff(req.user)) {
     return res.status(403).json({ error: 'Only field staff check out.' });
   }
-  const work_date = istDate();
-  const { data, error } = await supabase
-    .from('staff_attendance')
-    .update({ checked_out_at: new Date().toISOString() })
-    .eq('user_id', req.user.id)
-    .eq('work_date', work_date)
-    .not('checked_in_at', 'is', null)
-    .select()
-    .maybeSingle();
+  const { data, error } = await checkOut(supabase, req.user);
   if (error) {
     console.error('POST /attendance/check-out error:', error);
     return res.status(500).json({ error: 'Could not check out. Please try again.' });

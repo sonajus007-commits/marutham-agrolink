@@ -27,6 +27,7 @@ import { useToast } from '../../components/Toast';
 import { AddressFields } from '../../components/AddressFields';
 import { AuditLogList, LoginHistoryList } from './HistoryPanels';
 import { canSeeAudit } from './adminNav';
+import { HoldingsDialog, holdingBlock, type HoldingBlock } from './HoldingsDialog';
 
 /** Account-status → semantic colour. Distinct from order statusColor. */
 export const USER_STATUS_TONE: Record<string, string> = {
@@ -130,6 +131,12 @@ function Body({
   const [editing, setEditing] = useState(false);
   const [showBlock, setShowBlock] = useState(false);
   const [showSuspend, setShowSuspend] = useState(false);
+  /** They still hold something: what, and the change waiting on the admin's answer. */
+  const [holding, setHolding] = useState<{
+    block: HoldingBlock;
+    next: AccountStatus;
+    why?: string;
+  } | null>(null);
   const [reason, setReason] = useState('');
   const [formErr, setFormErr] = useState<string | null>(null);
 
@@ -209,16 +216,24 @@ function Body({
     }
   }
 
-  async function change(next: AccountStatus, why?: string) {
+  async function change(next: AccountStatus, why?: string, force = false) {
     setBusy(true);
     try {
-      await api.setUserStatus(user.id, next, why);
+      await api.setUserStatus(user.id, next, why, force);
+      setHolding(null);
       toast(t('admin.users.statusChanged', { status: next }), 'ok');
       setShowBlock(false);
       setShowSuspend(false);
       setReason('');
       onChanged();
     } catch (e) {
+      const block = holdingBlock(e);
+      if (block) {
+        setShowBlock(false);
+        setShowSuspend(false);
+        setHolding({ block, next, why });
+        return;
+      }
       toast(e instanceof Error ? e.message : 'Could not change status', 'er');
     } finally {
       setBusy(false);
@@ -498,6 +513,19 @@ function Body({
       >
         {t('admin.users.suspendWarning')}
       </ConfirmDialog>
+
+      <HoldingsDialog
+        block={holding?.block ?? null}
+        name={fullName}
+        confirmLabel={
+          holding?.next === 'blocked'
+            ? t('admin.hold.blockAnyway', 'Block anyway')
+            : t('admin.hold.suspendAnyway', 'Suspend anyway')
+        }
+        busy={busy}
+        onConfirm={() => holding && void change(holding.next, holding.why, true)}
+        onClose={() => setHolding(null)}
+      />
     </div>
   );
 }

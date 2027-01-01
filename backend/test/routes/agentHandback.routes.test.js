@@ -24,6 +24,7 @@ const db = (o, more = {}) => fakeSupabase({
   'orders:select': { data: [o] },
   'orders:update': (ctx) => ({ data: [{ ...o, ...ctx.payload }] }),
   'users:select': { data: [SELVAM_ROW] },
+  'staff_attendance:select': { data: [{ user_id: 'a2', checked_in_at: '2027-01-01T01:00:00Z', checked_out_at: null }] },
   'hubs:select': { data: [{ id: 'hub9', name: 'Pudukkottai Hub' }] },
   ...more,
 });

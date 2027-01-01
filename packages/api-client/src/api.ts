@@ -931,8 +931,10 @@ export const api = {
     id: string,
     status: AccountStatus,
     reason?: string,
+    /** Go ahead although they still hold parcels, jobs or cash (ApiError 409 'holding'). */
+    force = false,
   ): Promise<{ message: string; user: User }> {
-    return apiFetch('PATCH', '/users/' + id + '/status', { status, reason: reason || null });
+    return apiFetch('PATCH', '/users/' + id + '/status', { status, reason: reason || null, force });
   },
   getUserStatusHistory(id: string): Promise<{ history: UserStatusHistoryEntry[] }> {
     return apiFetch<{ history: UserStatusHistoryEntry[] }>(
@@ -1120,8 +1122,11 @@ export const api = {
    *  Employee ID is revoked: requireAuth re-reads the user row on every request, so
    *  they are signed out on their very next call rather than when their token expires.
    *  Reversible with restoreEmployee(). */
-  removeEmployee(id: string): Promise<RemoveEmployeeResponse> {
-    return apiFetch<RemoveEmployeeResponse>('DELETE', '/employees/' + id);
+  removeEmployee(id: string, force = false): Promise<RemoveEmployeeResponse> {
+    return apiFetch<RemoveEmployeeResponse>(
+      'DELETE',
+      '/employees/' + id + (force ? '?force=1' : ''),
+    );
   },
   /** Undo a removal — for the re-hire, and for the misclick. Brings back the record
    *  and re-enables the login. */

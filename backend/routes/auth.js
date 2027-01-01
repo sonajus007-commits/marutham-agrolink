@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const supabase = require('../db/supabase');
 const { requireAuth } = require('../middleware/auth');
+const { isFieldStaff, checkIn, checkOut } = require('../utils/duty');
 const { permissionPayload, roleIdForAdminRole } = require('../middleware/permissions');
 const {
   loginLimiter,
@@ -1005,10 +1006,18 @@ router.patch('/me', requireAuth, async (req, res) => {
     updates.service_areas = areas;
   }
 
-  // Daily "ready for delivery" flag. `available` is a VIRTUAL boolean, never a
-  // column: the server owns the date so it can lapse overnight. true stamps
-  // today's IST date (ready-today ⇔ available_date === today); false clears it.
+  // The "Ready" switch of app builds before AGT-07. It is now the same thing as checking
+  // in or out (utils/duty); the date is still stamped so those builds show it correctly.
   if (req.body.available !== undefined) {
+    if (isFieldStaff(req.user)) {
+      const r = req.body.available
+        ? await checkIn(supabase, req.user, { lat: updates.agent_lat, lng: updates.agent_lng })
+        : await checkOut(supabase, req.user);
+      if (r.error) {
+        console.error('PATCH /me duty change failed:', r.error.message);
+        return res.status(500).json({ error: 'Could not update your duty status. Please try again.' });
+      }
+    }
     updates.available_date = req.body.available ? istDateToday() : null;
   }
 

@@ -297,8 +297,8 @@ function DispatchModal({
         setMatched(m);
         setOthers(all.filter((a) => !m.some((x) => x.id === a.id)));
         setVillage(res.village ?? null);
-        // Auto-select the best coverer who is ready today (matched is ready-first).
-        const best = m.find((a) => a.ready_today) || m[0];
+        // Auto-select the best coverer who is on duty; never someone who is not.
+        const best = m.find((a) => a.ready_today);
         if (best) setAgentId(best.id);
       })
       .catch(() => active && toast(t('admin.hub.agentsFailed'), 'er'))
@@ -313,7 +313,7 @@ function DispatchModal({
     let s = a.name;
     if (a.vehicle) s += ` · ${a.vehicle}`;
     s += a.ready_today
-      ? ` · ✅ ${t('agent.assign.readyToday', 'Ready today')}`
+      ? ` · ✅ ${t('agent.assign.readyToday', 'On duty')}`
       : ` · ⏸ ${t('agent.assign.away', 'Off duty')}`;
     if (a.distance_m != null) {
       s += ` · ${t('agent.assign.km', { km: (a.distance_m / 1000).toFixed(1) })}`;
@@ -354,7 +354,7 @@ function DispatchModal({
         setBusy(false);
         if (
           window.confirm(
-            `${msg}\n\n${t('admin.hub.overrideConfirm', 'Assign anyway? This out-of-region assignment will be logged.')}`,
+            `${msg}\n\n${t('admin.hub.overrideConfirm', 'Assign anyway? This will be logged.')}`,
           )
         ) {
           void submit(true);
