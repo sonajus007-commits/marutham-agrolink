@@ -15,6 +15,10 @@ const { lineSums, moneyAfterDecline } = require('../utils/partialDecline');
 const { restockLines } = require('../utils/cancelOrder');
 const {
   LEG_COLS,
+  AFTER_PICKUP,
+  RELEASE_REASONS,
+  pickupClockFields,
+  releasableLegFor,
   legForOrder,
   assignFields,
   clearFields,
@@ -193,6 +197,8 @@ async function advanceStage(order, actorLabel, extraUpdates = {}, deliveryCoords
     ...(delivering && order.pay_method === 'Cash on Delivery' ? { pay_status: 'paid' } : {}),
     ...extraUpdates,
   };
+  // An agent who accepted early is on the clock only now that the parcel is ready.
+  Object.assign(updates, pickupClockFields({ ...order, ...updates }));
 
   // Compare-and-swap on the stage we read. Advancing is a read-modify-write, so
   // filtering only on id lets two writers each read stage N and each advance it —
@@ -807,6 +813,19 @@ async function alertAssignedAgent(order, leg, agentId, assignerName) {
   }
 }
 
+// Tell the agent who held this leg that the job has gone to someone else. Without it they
+// ride out to a parcel the scan will refuse them. Silent when they did it themselves.
+async function alertReplacedAgent(order, leg, newAgentId, actor) {
+  const prev = order[LEG_COLS[leg].id];
+  if (!prev || prev === newAgentId || prev === actor.id) return;
+  await notify(prev, {
+    type: 'agent_job_removed',
+    title: 'Job given to another agent',
+    body: `Order ${order.code} is no longer yours. ${actor.admin_role} ${actor.fname} gave it to another agent. Please do not collect it.`,
+    data: { order_id: order.id, code: order.code, leg },
+  });
+}
+
 // The receiving hub's Incharge(s) — destination hub, else the pickup hub.
 function hubInchargeIdsFor(order) {
   return hubInchargeIds(supabase, order.delivery_hub_id || order.pickup_hub_id);
@@ -1019,6 +1038,7 @@ router.post('/:id/scan', async (req, res) => {
       });
       if (histErr) console.error(`Order ${order.id}: agent-assigned history entry failed:`, histErr.message);
       if (!self) await alertAssignedAgent(result.updated, assignLeg, assigned.id, `VCO ${req.user.fname}`);
+      await alertReplacedAgent(order, assignLeg, assigned.id, req.user);
     }
 
     // Per-line verification the VCO recorded (weighed qty, checked above). Only after
@@ -1522,6 +1542,8 @@ router.post('/:id/status', async (req, res) => {
       ? { delivered_at: null, delivered_lat: null, delivered_lng: null, delivery_distance_m: null }
       : {}),
   };
+  // Moved back to where it waits for its agent: give them a fresh pickup window.
+  Object.assign(updates, pickupClockFields({ ...order, ...updates }));
 
   const { data: updated, error } = await supabase
     .from('orders')
@@ -1556,7 +1578,7 @@ router.post('/:id/assign', async (req, res) => {
   const { data: order, error: oe } = await supabase
     .from('orders')
     .select(
-      'id, code, status, consumer_name, consumer_id, seller_id, district, village, delivery_village, delivery_address, route, ' +
+      'id, code, status, cancelled, consumer_name, consumer_id, seller_id, district, village, delivery_village, delivery_address, route, ' +
         'verified_lat, verified_lng, delivery_hub_id, pickup_hub_id, ' +
         'agent_id, agent_name, agent_assign_status, collection_agent_id, collection_agent_name, collection_assign_status',
     )
@@ -1570,6 +1592,8 @@ router.post('/:id/assign', async (req, res) => {
     });
   }
 
+  if (order.cancelled) return res.status(400).json({ error: 'Order is cancelled.' });
+
   // Who may (re)assign: the assignment permission (Hub Incharge, senior admins), or
   // a VCO re-picking the pickup agent of a verified order still waiting in their
   // village (e.g. after a decline or a timeout) — the same choice they made at verify.
@@ -1581,6 +1605,18 @@ router.post('/:id/assign', async (req, res) => {
   if (await refuseOutOfScope(req, res, order)) return;
   // Once hub-bound, only the hub the parcel is going to names the last-mile agent.
   if (isHubLastMile(order) && (await refuseOtherHub(req, res, order))) return;
+
+  // Once collected, someone is physically holding it. Renaming the agent would put the
+  // parcel, and any COD cash, on a person who never had it.
+  if (AFTER_PICKUP.includes(order.status)) {
+    return res.status(409).json({
+      error: order.status === 'Delivered'
+        ? 'This order is already delivered.'
+        : `${order.agent_name || 'The agent'} already has this parcel, so it cannot be given to another agent. ` +
+          'If it has come back, a District Manager must first set the status back.',
+      currentStatus: order.status,
+    });
+  }
 
   const r = await loadAssignableAgent(agent_id, order, leg, req.user);
   if (r.status) return res.status(r.status).json(r.body);
@@ -1614,15 +1650,13 @@ router.post('/:id/assign', async (req, res) => {
     // Filtering here rather than fetching first keeps it one round trip; a parent
     // matches nothing and falls into the 404 below.
     .neq('route', SPLIT_ROUTE)
+    // Still where we read it: a pickup scan that landed meanwhile wins.
+    .eq('status', order.status)
     .select()
     .maybeSingle();
 
   if (ue) return res.status(500).json({ error: ue.message });
-  if (!updated) {
-    return res.status(404).json({
-      error: 'Order not found, or it is a multi-seller order — assign an agent to each part instead.',
-    });
-  }
+  if (!updated) return conflictResponse(res);
 
   // Log assignment in order history — an out-of-region override is called out
   // explicitly so the record answers "who assigned this, and did they know?".
@@ -1641,6 +1675,7 @@ router.post('/:id/assign', async (req, res) => {
   if (agent.id !== req.user.id) {
     await alertAssignedAgent(updated, leg, agent.id, `${req.user.admin_role} ${req.user.fname}`);
   }
+  await alertReplacedAgent(order, leg, agent.id, req.user);
 
   res.json({
     message: `Agent ${agentName} assigned.${overrode ? ' (out-of-region override logged)' : ''}`,
@@ -1672,7 +1707,12 @@ router.post('/:id/agent-response', async (req, res) => {
   // first wins, and this answer is refused rather than resurrecting the job.
   const { data: updated, error: ue } = await supabase
     .from('orders')
-    .update({ ...(accept ? acceptFields(leg) : clearFields(leg)), updated_at: now })
+    .update({
+      ...(accept
+        ? { ...acceptFields(leg), ...pickupClockFields({ ...order, ...acceptFields(leg) }) }
+        : clearFields(leg)),
+      updated_at: now,
+    })
     .eq('id', order.id)
     .eq(c.id, req.user.id)
     .eq(c.status, 'pending')
@@ -1722,6 +1762,63 @@ router.post('/:id/agent-response', async (req, res) => {
   }
 
   res.json({ message: accept ? 'Job accepted.' : 'Job declined.', order: updated, leg });
+});
+
+// ── POST /orders/:id/release  (the agent — hand back an accepted job) ────────
+// Body: { reason, note? }. Until the parcel is collected, the agent who accepted it can
+// give it back; the leg empties and the assigner is asked to pick someone else. After
+// pickup they hold the goods, so this is refused.
+router.post('/:id/release', async (req, res) => {
+  const { reason, note: rawNote } = req.body || {};
+  if (!reason || !Object.prototype.hasOwnProperty.call(RELEASE_REASONS, reason)) {
+    return res.status(400).json({ error: 'A valid reason is required.', reasons: Object.keys(RELEASE_REASONS) });
+  }
+  const note = typeof rawNote === 'string' ? rawNote.trim().slice(0, 200) : '';
+
+  const order = await fetchActiveOrder(req.params.id, res);
+  if (!order) return;
+  const leg = releasableLegFor(order, req.user.id);
+  if (!leg) {
+    return res.status(409).json({
+      error: 'You cannot hand this job back. Either it is not yours, or you have already collected the parcel.',
+    });
+  }
+  const c = LEG_COLS[leg];
+
+  // Still mine and still uncollected: a pickup or a reassignment that landed first wins.
+  const { data: updated, error: ue } = await supabase
+    .from('orders')
+    .update({ ...clearFields(leg), updated_at: new Date().toISOString() })
+    .eq('id', order.id)
+    .eq('status', order.status)
+    .eq(c.id, req.user.id)
+    .select()
+    .maybeSingle();
+  if (ue) return res.status(500).json({ error: 'Could not hand the job back. Please try again.' });
+  if (!updated) return conflictResponse(res);
+
+  const me = fullName(req.user);
+  const why = `${RELEASE_REASONS[reason]}${note ? `: ${note}` : ''}`;
+  const { error: he } = await supabase.from('order_history').insert({
+    order_id: order.id,
+    label: 'Agent Handed Back',
+    note: `${me} handed back the ${leg === 'collection' ? 'collection to the hub' : 'delivery'} — ${why}.`,
+  });
+  if (he) console.error(`Order ${order.id}: release history failed:`, he.message);
+
+  // Whoever assigned it re-picks. With no assigner on record (older jobs), the hub does.
+  const tell = order[c.by] ? [order[c.by]] : await hubInchargeIdsFor(order);
+  const others = tell.filter((id) => id !== req.user.id);
+  if (others.length) {
+    await notifyMany(others, {
+      type: 'agent_job_released',
+      title: 'Job handed back — assign another',
+      body: `${me} cannot collect order ${order.code} (${why}). Please assign another agent.`,
+      data: { order_id: order.id, code: order.code, leg },
+    });
+  }
+
+  res.json({ message: 'Job handed back.', order: updated, leg });
 });
 
 // ── GET /orders/:id/eligible-agents  (VCO/admin — agents to assign) ───────────

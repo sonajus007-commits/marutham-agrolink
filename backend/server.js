@@ -666,13 +666,15 @@ function scheduleDutyPrompts() {
 // indexed scan of pending deadlines only.
 function scheduleAgentAcceptSweep() {
   const INTERVAL = 60 * 1000;
-  const { sweepExpiredAssignments } = require('./utils/agentAssignment');
+  const { sweepExpiredAssignments, sweepLatePickups } = require('./utils/agentAssignment');
   const { notify } = require('./utils/notifications');
 
   async function run() {
     try {
       const { expired } = await sweepExpiredAssignments({ db: supabase, notify });
       if (expired) console.log(`[AGENT SWEEP] Un-assigned ${expired} job(s) not accepted in time.`);
+      const { late } = await sweepLatePickups({ db: supabase, notify });
+      if (late) console.log(`[AGENT SWEEP] Alerted on ${late} job(s) not collected in time.`);
     } catch (err) {
       console.error('[AGENT SWEEP] Error:', err.message);
     }

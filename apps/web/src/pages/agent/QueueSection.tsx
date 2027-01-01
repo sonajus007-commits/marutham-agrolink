@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PaymentBadge } from '@marutham/ui';
-import { fmtMoney, pickupAssignment, resolveAddress, type Order } from '@marutham/lib';
+import { fmtMoney, heldJob, pickupAssignment, resolveAddress, type Order } from '@marutham/lib';
 import { FieldContacts } from './FieldContacts';
+import { HeldJobBar } from './HeldJobBar';
 
 export type QueueAction = 'verify' | 'pickup' | 'transit' | 'deliver' | 'view';
 
@@ -20,6 +21,10 @@ interface QueueSectionProps {
   showAssignment?: boolean;
   /** VCO: (re)pick the pickup agent of a verified parcel. */
   onAssign?: (order: Order) => void;
+  /** The signed-in user: their own accepted jobs show the deadline and Hand back. */
+  userId?: string;
+  /** A job was handed back — reload the queue. */
+  onJobsChanged?: () => void;
 }
 
 function OrderCard({
@@ -32,6 +37,8 @@ function OrderCard({
   onQuickScan,
   showAssignment,
   onAssign,
+  userId,
+  onJobsChanged,
 }: {
   order: Order;
   action: QueueAction;
@@ -42,9 +49,12 @@ function OrderCard({
   onQuickScan: (id: string) => Promise<void>;
   showAssignment?: boolean;
   onAssign?: (order: Order) => void;
+  userId?: string;
+  onJobsChanged?: () => void;
 }) {
   const { t } = useTranslation();
   const asg = showAssignment ? pickupAssignment(order) : null;
+  const held = action === 'pickup' ? heldJob(order, userId) : null;
   const [busy, setBusy] = useState(false);
   const code = order.code || order.id.slice(0, 8).toUpperCase();
   const addr = resolveAddress(order.delivery_address);
@@ -75,7 +85,7 @@ function OrderCard({
       </div>
       {addr ? <div className="delv-card__addr">{addr}</div> : null}
       {asg ? (
-        <div className={`delv-card__assign delv-card__assign--${asg.state}`}>
+        <div className={`delv-card__assign delv-card__assign--${asg.late ? 'none' : asg.state}`}>
           {asg.state === 'none'
             ? `⚠ ${t('agent.job.noAgent', 'No agent yet')}`
             : asg.state === 'pending'
@@ -83,7 +93,9 @@ function OrderCard({
                   name: asg.name,
                   min: asg.minutesLeft ?? 0,
                 })}`
-              : `✓ ${t('agent.job.accepted', '{{name}} accepted', { name: asg.name })}`}
+              : asg.late
+                ? `⚠ ${t('agent.job.lateBy', '{{name}} accepted but has not collected it', { name: asg.name })}`
+                : `✓ ${t('agent.job.accepted', '{{name}} accepted', { name: asg.name })}`}
           {onAssign ? (
             <button
               type="button"
@@ -102,6 +114,9 @@ function OrderCard({
         </div>
       ) : null}
       <FieldContacts contacts={order.contacts} />
+      {held ? (
+        <HeldJobBar orderId={order.id} job={held} onChanged={() => onJobsChanged?.()} />
+      ) : null}
       <div className="delv-card__meta">
         <div className="delv-card__pay">{fmtMoney(order.total)}</div>
         <PaymentBadge

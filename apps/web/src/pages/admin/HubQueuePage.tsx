@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, EmptyState, Modal, Select, Spinner, StatTile } from '@marutham/ui';
 import { api, ApiError, type EligibleAgent } from '@marutham/api-client';
-import { fmtDate, fmtMoney, groupHubQueue, payMethodKey, type Order } from '@marutham/lib';
+import {
+  fmtDate,
+  fmtMoney,
+  groupHubQueue,
+  payMethodKey,
+  minutesUntil,
+  type Order,
+} from '@marutham/lib';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { useAdminGeo } from './AdminGeoContext';
@@ -220,7 +227,9 @@ function HubCard({
               ? ` · 🛵 ${order.agent_name}${
                   order.agent_assign_status === 'pending'
                     ? ` (${t('admin.hub.awaitingAccept', 'waiting to accept')})`
-                    : ''
+                    : minutesUntil(order.agent_pickup_deadline) === 0
+                      ? ` (⚠ ${t('admin.hub.pickupLate', 'pickup is late')})`
+                      : ''
                 }`
               : ''}
           </div>

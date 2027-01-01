@@ -106,6 +106,9 @@ export interface Order {
   collection_agent_name?: string | null;
   collection_assign_status?: 'pending' | 'accepted' | null;
   collection_accept_deadline?: string | null;
+  /** Collect by (migration 073): runs once accepted AND ready to collect; null = no clock. */
+  agent_pickup_deadline?: string | null;
+  collection_pickup_deadline?: string | null;
   agent_vehicle?: string;
   village?: string;
   /** Delivery district — returned by the admin orders list; used to geo-filter. */
@@ -531,6 +534,8 @@ export interface PickupAssignment {
   name: string | null;
   state: 'none' | 'pending' | 'accepted';
   minutesLeft: number | null;
+  /** Accepted, but the pickup deadline has passed. */
+  late: boolean;
 }
 
 /** Who is collecting a VCO-verified parcel, and whether they have accepted. */
@@ -540,11 +545,39 @@ export function pickupAssignment(o: Order, now: number = Date.now()): PickupAssi
   const id = hub ? o.collection_agent_id : o.agent_id;
   const status = hub ? o.collection_assign_status : o.agent_assign_status;
   const deadline = hub ? o.collection_accept_deadline : o.agent_accept_deadline;
+  const pickupBy = hub ? o.collection_pickup_deadline : o.agent_pickup_deadline;
   const named = !!(id || name);
   return {
     leg: hub ? 'collection' : 'agent',
     name,
     state: !named ? 'none' : status === 'pending' ? 'pending' : 'accepted',
     minutesLeft: status === 'pending' ? minutesUntil(deadline, now) : null,
+    late: named && status !== 'pending' && isPast(pickupBy, now),
   };
+}
+
+const isPast = (iso: string | null | undefined, now: number) =>
+  !!iso && new Date(iso).getTime() <= now;
+
+export interface HeldJob {
+  leg: JobLeg;
+  pickupBy: string | null;
+  late: boolean;
+}
+
+/** The job `userId` accepted on a parcel that is waiting for them to collect it, or null.
+ *  While this is set they can hand it back. Mirrors releasableLegFor on the server. */
+export function heldJob(
+  o: Order,
+  userId: string | null | undefined,
+  now: number = Date.now(),
+): HeldJob | null {
+  if (!userId || o.cancelled) return null;
+  const collection = o.status === 'VCO Verified' && o.route === 'hub';
+  if (!collection && o.status !== 'VCO Verified' && o.status !== 'At Hub') return null;
+  const id = collection ? o.collection_agent_id : o.agent_id;
+  const status = collection ? o.collection_assign_status : o.agent_assign_status;
+  if (id !== userId || status === 'pending') return null;
+  const pickupBy = (collection ? o.collection_pickup_deadline : o.agent_pickup_deadline) ?? null;
+  return { leg: collection ? 'collection' : 'agent', pickupBy, late: isPast(pickupBy, now) };
 }

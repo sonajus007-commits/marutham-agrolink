@@ -51,6 +51,7 @@ module.exports = {
   // Field dispatch: who is alerted / offered, and how long an agent has to accept.
   dispatch: {
     acceptWindowMin: 15,            // a named agent must accept within this, or is un-assigned
+    pickupWindowMin: 120,           // once accepted and ready, collect within this or both sides are alerted
     vcoAlertRadiusKm: 10,           // packed-order alert: nearest VCOs within this when no service area matches
     agentRadiusKm: 10,              // agent picker: agents within this of the pickup point shown first
   },

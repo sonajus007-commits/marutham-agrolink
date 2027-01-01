@@ -190,6 +190,8 @@ export function AgentTracking({
               onQuickScan={onQuickScan}
               showAssignment={'assignment' in s! && !!s!.assignment}
               onAssign={isVCO ? onAssign : undefined}
+              userId={userId}
+              onJobsChanged={onJobsChanged}
             />
           ))}
         </>

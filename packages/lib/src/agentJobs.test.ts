@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pendingJobsFor, minutesUntil, pickupAssignment, type Order } from './orders';
+import { pendingJobsFor, minutesUntil, pickupAssignment, heldJob, type Order } from './orders';
 
 const NOW = new Date('2026-10-18T05:00:00Z').getTime();
 const at = (min: number) => new Date(NOW + min * 60000).toISOString();
@@ -55,10 +55,38 @@ describe('pickupAssignment', () => {
       }),
       NOW,
     );
-    expect(a).toEqual({ leg: 'collection', name: 'Ravi', state: 'pending', minutesLeft: 5 });
+    expect(a).toEqual({
+      leg: 'collection',
+      name: 'Ravi',
+      state: 'pending',
+      minutesLeft: 5,
+      late: false,
+    });
   });
   it('a legacy name with no status reads as accepted; nobody reads as none', () => {
     expect(pickupAssignment(o({ route: 'direct', agent_name: 'Old' }), NOW).state).toBe('accepted');
     expect(pickupAssignment(o({ route: 'direct' }), NOW).state).toBe('none');
+  });
+});
+
+describe('heldJob', () => {
+  const mine = { agent_id: 'me', agent_assign_status: 'accepted' as const };
+  it('is my accepted, uncollected job, late once the deadline passes', () => {
+    const job = heldJob(o({ ...mine, agent_pickup_deadline: at(30) }), 'me', NOW);
+    expect(job).toEqual({ leg: 'agent', pickupBy: at(30), late: false });
+    expect(heldJob(o({ ...mine, agent_pickup_deadline: at(-1) }), 'me', NOW)?.late).toBe(true);
+  });
+  it('is null when pending, someone else’s, or already collected', () => {
+    expect(heldJob(o({ ...mine, agent_assign_status: 'pending' }), 'me', NOW)).toBeNull();
+    expect(heldJob(o(mine), 'other', NOW)).toBeNull();
+    expect(heldJob(o({ ...mine, status: 'Picked Up' }), 'me', NOW)).toBeNull();
+  });
+  it('reads the collection leg for a hub parcel still in the village', () => {
+    const hub = o({
+      route: 'hub',
+      collection_agent_id: 'me',
+      collection_assign_status: 'accepted',
+    });
+    expect(heldJob(hub, 'me', NOW)?.leg).toBe('collection');
   });
 });

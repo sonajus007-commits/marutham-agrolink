@@ -117,7 +117,8 @@ function AgentPageInner() {
     setTab('work');
     // A job offer is answered on the work tab itself (Accept / Decline lead it) —
     // no sheet over the top of the buttons the agent came to press.
-    if (target.type === 'agent_job_offer') return;
+    // A job taken away is no longer theirs to open.
+    if (target.type === 'agent_job_offer' || target.type === 'agent_job_removed') return;
     setPushTarget(target);
   });
   useEffect(() => {

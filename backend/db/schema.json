@@ -883,12 +883,20 @@
           "notNull": false,
           "references": "users.id"
         },
+        "agent_late_alerted_at": {
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
         "agent_name": {
           "type": "text",
           "notNull": false
         },
         "agent_phone": {
           "type": "text",
+          "notNull": false
+        },
+        "agent_pickup_deadline": {
+          "type": "timestamp with time zone",
           "notNull": false
         },
         "agent_vehicle": {
@@ -937,6 +945,14 @@
           "type": "uuid",
           "notNull": false,
           "references": "users.id"
+        },
+        "collection_late_alerted_at": {
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        "collection_pickup_deadline": {
+          "type": "timestamp with time zone",
+          "notNull": false
         },
         "consumer_id": {
           "type": "uuid",

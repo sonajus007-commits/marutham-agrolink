@@ -468,6 +468,15 @@ export const api = {
   ): Promise<{ message?: string; leg?: 'agent' | 'collection' }> {
     return apiFetch('POST', '/orders/' + id + '/agent-response', { accept, reason });
   },
+  /** The agent hands back a job they accepted but have not collected. Online-only: the
+   *  assigner has to hear about it now, not when signal returns. */
+  releaseJob(
+    id: string,
+    reason: string,
+    note?: string,
+  ): Promise<{ message?: string; leg?: 'agent' | 'collection' }> {
+    return apiFetch('POST', '/orders/' + id + '/release', { reason, note });
+  },
   /** A plain one-step scan (pick up, collect from hub, out for delivery) that
    *  survives no signal. Same guard as every queued scan: it asserts the stage the
    *  agent was looking at, so a late replay cannot do a different step. */

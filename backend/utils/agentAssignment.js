@@ -16,6 +16,19 @@
 const platform = require('../config/platform');
 
 const ACCEPT_WINDOW_MS = platform.dispatch.acceptWindowMin * 60 * 1000;
+const PICKUP_WINDOW_MS = platform.dispatch.pickupWindowMin * 60 * 1000;
+
+// Once a parcel is in someone's hands, a record change cannot move it to someone else.
+const AFTER_PICKUP = ['Picked Up', 'Out for Delivery', 'Delivered'];
+
+// Why an agent hands back a job they accepted. Free text goes in `note`.
+const RELEASE_REASONS = {
+  vehicle_problem: 'Vehicle problem',
+  too_far: 'Too far',
+  unwell: 'Unwell',
+  running_late: 'Running late on other jobs',
+  other: 'Other',
+};
 
 const LEG_COLS = {
   agent: {
@@ -25,6 +38,8 @@ const LEG_COLS = {
     status: 'agent_assign_status',
     deadline: 'agent_accept_deadline',
     by: 'agent_assigned_by',
+    pickupBy: 'agent_pickup_deadline',
+    lateAlerted: 'agent_late_alerted_at',
   },
   collection: {
     id: 'collection_agent_id',
@@ -33,6 +48,8 @@ const LEG_COLS = {
     status: 'collection_assign_status',
     deadline: 'collection_accept_deadline',
     by: 'collection_assigned_by',
+    pickupBy: 'collection_pickup_deadline',
+    lateAlerted: 'collection_late_alerted_at',
   },
 };
 
@@ -55,6 +72,8 @@ function assignFields(leg, agent, assignerId, now = new Date()) {
     [c.status]: self ? 'accepted' : 'pending',
     [c.deadline]: self ? null : new Date(now.getTime() + ACCEPT_WINDOW_MS).toISOString(),
     [c.by]: assignerId || null,
+    [c.pickupBy]: null,
+    [c.lateAlerted]: null,
   };
   if (leg === 'agent') out.agent_vehicle = agent.agent_vehicle || null;
   return out;
@@ -63,7 +82,10 @@ function assignFields(leg, agent, assignerId, now = new Date()) {
 /** Columns that empty `leg` (a decline / timeout / reassignment). */
 function clearFields(leg) {
   const c = LEG_COLS[leg];
-  const out = { [c.id]: null, [c.name]: null, [c.phone]: null, [c.status]: null, [c.deadline]: null, [c.by]: null };
+  const out = {
+    [c.id]: null, [c.name]: null, [c.phone]: null, [c.status]: null, [c.deadline]: null, [c.by]: null,
+    [c.pickupBy]: null, [c.lateAlerted]: null,
+  };
   if (leg === 'agent') out.agent_vehicle = null;
   return out;
 }
@@ -72,6 +94,37 @@ function clearFields(leg) {
 function acceptFields(leg) {
   const c = LEG_COLS[leg];
   return { [c.status]: 'accepted', [c.deadline]: null };
+}
+
+/** The leg whose agent can collect the parcel right now, or null. */
+function readyLeg(order) {
+  if (order.status === 'At Hub') return 'agent';
+  if (order.status === 'VCO Verified') return order.route === 'hub' ? 'collection' : 'agent';
+  return null;
+}
+
+/** Columns that start the pickup clock, or {} when none should run. `order` is the row as
+ *  it will read after the write. Someone who assigned the job to themselves gets no clock:
+ *  there is nobody else to tell. */
+function pickupClockFields(order, now = new Date()) {
+  const leg = readyLeg(order);
+  if (!leg) return {};
+  const c = LEG_COLS[leg];
+  if (!order[c.id] || order[c.status] !== 'accepted' || order[c.by] === order[c.id]) return {};
+  return { [c.pickupBy]: new Date(now.getTime() + PICKUP_WINDOW_MS).toISOString(), [c.lateAlerted]: null };
+}
+
+/** The leg `userId` has accepted and not collected yet, so may hand back; or null. A
+ *  name with no status is a pre-070 assignment, read as accepted. */
+function releasableLegFor(order, userId) {
+  const mine = (leg) => {
+    const c = LEG_COLS[leg];
+    return order[c.id] === userId && order[c.status] !== 'pending';
+  };
+  // The VCO → hub run is over once the parcel has left the village.
+  if (order.status === 'VCO Verified' && order.route === 'hub' && mine('collection')) return 'collection';
+  if (!AFTER_PICKUP.includes(order.status) && mine('agent')) return 'agent';
+  return null;
 }
 
 /** The leg `userId` holds a PENDING assignment on, or null. */
@@ -154,9 +207,82 @@ async function sweepExpiredAssignments({ db, notify, now = new Date() }) {
   return { expired };
 }
 
+/**
+ * Alert on accepted jobs not collected by their pickup deadline: the agent and whoever
+ * assigned them, once. The job stays with the agent; the assigner decides.
+ * @returns {Promise<{ late: number }>}
+ */
+async function sweepLatePickups({ db, notify, now = new Date() }) {
+  let late = 0;
+  for (const leg of ['agent', 'collection']) {
+    const c = LEG_COLS[leg];
+    const { data, error } = await db
+      .from('orders')
+      .select(`id, code, status, route, ${c.id}, ${c.name}, ${c.by}, ${c.pickupBy}`)
+      .eq(c.status, 'accepted')
+      .is(c.lateAlerted, null)
+      .lt(c.pickupBy, now.toISOString())
+      .in('status', ['VCO Verified', 'At Hub'])
+      .eq('cancelled', false);
+    if (error) {
+      console.error(`[AGENT SWEEP] late ${leg} query failed:`, error.message);
+      continue;
+    }
+    for (const o of data || []) {
+      if (readyLeg(o) !== leg) continue;
+      // Guarded on the same uncollected parcel and agent, so a pickup that raced us wins.
+      const { data: marked, error: ue } = await db
+        .from('orders')
+        .update({ [c.lateAlerted]: now.toISOString() })
+        .eq('id', o.id)
+        .eq('status', o.status)
+        .eq(c.id, o[c.id])
+        .is(c.lateAlerted, null)
+        .select('id')
+        .maybeSingle();
+      if (ue) {
+        console.error(`[AGENT SWEEP] late mark ${o.id} failed:`, ue.message);
+        continue;
+      }
+      if (!marked) continue;
+      late++;
+      const who = o[c.name] || 'The agent';
+      const { error: he } = await db.from('order_history').insert({
+        order_id: o.id,
+        label: 'Pickup Late',
+        note: `${who} accepted but has not collected the parcel in time.`,
+      });
+      if (he) console.error(`[AGENT SWEEP] history ${o.id} failed:`, he.message);
+      const data_ = { order_id: o.id, code: o.code, leg };
+      await notify(o[c.id], {
+        type: 'agent_pickup_late',
+        title: 'Pickup is late',
+        body: `Order ${o.code} is still waiting for you. Collect it now, or hand the job back in the app.`,
+        data: data_,
+      });
+      if (o[c.by] && o[c.by] !== o[c.id]) {
+        await notify(o[c.by], {
+          type: 'agent_pickup_late',
+          title: 'Parcel not collected',
+          body: `${who} accepted order ${o.code} but has not collected it. Call them, or assign another agent.`,
+          data: data_,
+        });
+      }
+    }
+  }
+  return { late };
+}
+
 module.exports = {
   LEG_COLS,
   ACCEPT_WINDOW_MS,
+  PICKUP_WINDOW_MS,
+  AFTER_PICKUP,
+  RELEASE_REASONS,
+  readyLeg,
+  pickupClockFields,
+  releasableLegFor,
+  sweepLatePickups,
   legForOrder,
   assignFields,
   clearFields,
