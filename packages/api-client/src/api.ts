@@ -139,11 +139,29 @@ export interface VerifyItem {
   verified_qty?: number | null;
   quality?: 'good' | 'fair' | 'poor' | 'rejected';
   note?: string;
+  /** Refuse this line at collection: it comes off the order. Sent instead of a weight.
+   *  Refusing every line cancels the order. */
+  reject_reason?: CollectionRejectReason;
 }
+
+/* Why produce is refused at collection. Codes match REJECT_REASONS in backend
+ * utils/collectionReject.js. */
+export const COLLECTION_REJECT_REASONS = [
+  'spoiled',
+  'poor_quality',
+  'wrong_item',
+  'not_available',
+] as const;
+export type CollectionRejectReason = (typeof COLLECTION_REJECT_REASONS)[number];
+
+/* Why a collection visit came back empty. Codes match NOT_READY_REASONS, same file. */
+export const COLLECTION_FAILURE_REASONS = ['seller_absent', 'not_packed', 'other'] as const;
+export type CollectionFailureReason = (typeof COLLECTION_FAILURE_REASONS)[number];
 
 function scanBody(o: {
   route?: string;
   agentId?: string;
+  collectionAgentId?: string;
   deliveryHubId?: string;
   coords?: { lat: number; lng: number };
   deliveryCode?: string;
@@ -156,6 +174,7 @@ function scanBody(o: {
   const body: Record<string, unknown> = {};
   if (o.route) body.route = o.route;
   if (o.agentId) body.agent_id = o.agentId;
+  if (o.collectionAgentId) body.collection_agent_id = o.collectionAgentId;
   if (o.deliveryHubId) body.delivery_hub_id = o.deliveryHubId;
   if (o.coords) {
     body.lat = o.coords.lat;
@@ -196,6 +215,7 @@ function queuedScan(
   rest: {
     route?: string;
     agentId?: string;
+    collectionAgentId?: string;
     deliveryHubId?: string;
     coords?: { lat: number; lng: number };
     deliveryCode?: string;
@@ -434,11 +454,20 @@ export const api = {
       proof_photos?: string[];
     },
   ): Promise<ScanResponse> {
-    const { coords, route, agent_id, delivery_hub_id, items, packing_quality, proof_photos } =
-      data || {};
+    const {
+      coords,
+      route,
+      agent_id,
+      collection_agent_id,
+      delivery_hub_id,
+      items,
+      packing_quality,
+      proof_photos,
+    } = data || {};
     return queuedScan(id, fromStage, {
       route,
       agentId: agent_id,
+      collectionAgentId: collection_agent_id,
       deliveryHubId: delivery_hub_id,
       coords,
       items,
@@ -497,6 +526,27 @@ export const api = {
   /** The field proof photos stored for an order (migration 060). On-demand only. */
   getOrderProofs(id: string): Promise<OrderProofsResponse> {
     return apiFetch<OrderProofsResponse>('GET', '/orders/' + id + '/proofs');
+  },
+  /** The VCO came to collect a Packed parcel and left without it. The order stays Packed;
+   *  the seller is told. Offline-capable. `attempts` is the visit count on screen: it keys
+   *  the queue, so a double tap is one visit and a later visit is its own. */
+  reportCollectionFailedOffline(
+    id: string,
+    fromStage: number,
+    attempts: number,
+    data: {
+      reason: CollectionFailureReason;
+      note?: string;
+      coords?: { lat: number; lng: number };
+    },
+  ): Promise<{ ok: boolean; attempts?: number }> {
+    const { reason, note, coords } = data;
+    return apiFetchOffline(
+      'POST',
+      '/orders/' + id + '/collection-failed',
+      { from_stage: fromStage, reason, note, lat: coords?.lat, lng: coords?.lng },
+      { key: `nocollect-${id}-${attempts}` },
+    );
   },
   /** Report a delivery that could NOT be completed at the door. Does NOT advance the
    *  order — it records an attempt (count + reason + timeline) and notifies the buyer,

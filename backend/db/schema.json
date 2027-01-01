@@ -946,6 +946,11 @@
           "notNull": false,
           "references": "users.id"
         },
+        "collection_attempts": {
+          "type": "integer",
+          "notNull": true,
+          "default": "0"
+        },
         "collection_late_alerted_at": {
           "type": "timestamp with time zone",
           "notNull": false
@@ -1052,6 +1057,14 @@
           "default": "0"
         },
         "last_accept_reminder_at": {
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        "last_collection_failure": {
+          "type": "text",
+          "notNull": false
+        },
+        "last_collection_failure_at": {
           "type": "timestamp with time zone",
           "notNull": false
         },

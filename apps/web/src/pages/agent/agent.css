@@ -1108,6 +1108,52 @@
   font-weight: 700;
   color: var(--gray);
 }
+.verify-line__name--refused {
+  text-decoration: line-through;
+  color: var(--gray);
+}
+.verify-line__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.verify-line__actions .a-select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.verify-check {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1.5px solid var(--tint-300);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--forest);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.verify-check.on {
+  background: var(--success-bg);
+  border-color: var(--success-fg);
+  color: var(--success-fg);
+}
+.verify-check:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.verify-check:focus-visible {
+  outline: 2px solid var(--leaf);
+  outline-offset: 1px;
+}
+.verify-check--reject {
+  flex: 0 0 auto;
+  color: var(--red);
+}
 .verify-gate {
   font-size: 12px;
   font-weight: 600;

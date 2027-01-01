@@ -32,6 +32,13 @@ export function useSellerOrderNotes() {
         </span>
       );
     }
+    if (kind === 'collection') {
+      return (
+        <span className="text-danger">
+          {t('farmer.orders.rejCollection', 'Not accepted at collection')}
+        </span>
+      );
+    }
     return (
       <span className={kind === 'missed' ? 'text-danger' : 'text-fg-muted'}>
         {kind === 'missed'

@@ -179,7 +179,7 @@ describe('queued scans', () => {
   it('carries the VCO’s route and agent choice into the parked write', async () => {
     setOnline(false);
     await expect(
-      api.verifyOrderOffline('o1', 1, { route: 'hub', agent_id: 'a9' }),
+      api.verifyOrderOffline('o1', 1, { route: 'hub', collection_agent_id: 'a9' }),
     ).rejects.toBeInstanceOf(OfflineQueuedError);
 
     const sent: QueuedRequest[] = [];
@@ -187,7 +187,7 @@ describe('queued scans', () => {
       sent.push(e);
       return 200;
     });
-    expect(bodies(sent)[0]).toEqual({ route: 'hub', agent_id: 'a9', from_stage: 1 });
+    expect(bodies(sent)[0]).toEqual({ route: 'hub', collection_agent_id: 'a9', from_stage: 1 });
   });
 
   it('collapses a double-tap at the same stage into one write', async () => {

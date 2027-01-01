@@ -32,7 +32,8 @@ async function declineWholeParcel(order, reason) {
 }
 
 /**
- * Move `lines` (full order_items rows) into declined_order_items.
+ * Move `lines` (full order_items rows) into declined_order_items. `reason` is one text
+ * for all of them, or a function giving each line its own.
  * Returns {} on success or { error } — on error nothing is left half-moved.
  */
 async function moveLinesOut(order, lines, reason) {
@@ -50,7 +51,7 @@ async function moveLinesOut(order, lines, reason) {
     price: l.price,
     farmer_price: l.farmer_price,
     govt_price: l.govt_price,
-    reason: reason || null,
+    reason: (typeof reason === 'function' ? reason(l) : reason) || null,
   }));
 
   const { error: insErr } = await supabase.from('declined_order_items').insert(copies);

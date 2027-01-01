@@ -735,7 +735,7 @@ router.get('/', async (req, res) => {
 
   // agent_id … delivery_hub_id: agent accept/decline + the hub-route collection agent
   // (migration 070). One literal on purpose — db:check-embeds resolves it statically.
-  const COLUMNS = 'id, code, consumer_name, district, village, delivery_village, total, status, stage, route, pay_method, pay_status, created_at, agent_name, dest_lat, dest_lng, delivery_attempts, cancel_reason, accept_deadline, partially_accepted, agent_id, agent_assign_status, agent_accept_deadline, collection_agent_id, collection_agent_name, collection_assign_status, collection_accept_deadline, agent_pickup_deadline, collection_pickup_deadline, delivery_hub_id, delivery_district:delivery_address->>district';
+  const COLUMNS = 'id, code, consumer_name, district, village, delivery_village, total, status, stage, route, pay_method, pay_status, created_at, agent_name, dest_lat, dest_lng, delivery_attempts, cancel_reason, accept_deadline, partially_accepted, agent_id, agent_assign_status, agent_accept_deadline, collection_agent_id, collection_agent_name, collection_assign_status, collection_accept_deadline, agent_pickup_deadline, collection_pickup_deadline, collection_attempts, last_collection_failure, delivery_hub_id, delivery_district:delivery_address->>district';
 
   /* Consumers also get a line-item count, for the dashboard's Recent Orders table.
    * It is an EMBEDDED AGGREGATE rather than a second fetch-and-group (the shape the

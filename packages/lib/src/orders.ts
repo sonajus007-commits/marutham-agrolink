@@ -138,6 +138,10 @@ export interface Order {
   /** Count of failed delivery attempts (migration 058). >0 flags a re-attempt in
    *  the agent's queue and the delivery sheet. */
   delivery_attempts?: number | null;
+  /** Visits by the VCO that came back without the parcel (migration 074), and the latest
+   *  reason code. */
+  collection_attempts?: number | null;
+  last_collection_failure?: string | null;
   /**
    * Existing return for this order, or null. Not a column — GET /orders/:id
    * derives it from the returns table, so it is absent on the list endpoint.
@@ -409,12 +413,18 @@ export function groupSellerOrders(orders: Order[]): SellerOrderGroups {
 }
 
 /** Who caused a rejection, read from the server-authored cancel_reason. */
-export type SellerRejectKind = 'declined' | 'missed' | 'other';
+export type SellerRejectKind = 'declined' | 'missed' | 'collection' | 'other';
+
+/** Refused by the VCO at collection. Reads the prefix written by backend
+ *  utils/collectionReject, on a cancelled order or on one declined line. */
+export const isCollectionReject = (reason: string | null | undefined) =>
+  /^Rejected at collection/i.test(String(reason ?? ''));
 
 export function sellerRejectKind(o: Order): SellerRejectKind {
   const r = String(o.cancel_reason ?? '');
   if (/^Declined by seller/i.test(r)) return 'declined';
   if (/^Auto-cancelled/i.test(r)) return 'missed';
+  if (isCollectionReject(r)) return 'collection';
   return 'other';
 }
 

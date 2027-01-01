@@ -27,6 +27,10 @@ const {
   assignedCopy,
   fullName,
 } = require('../utils/agentAssignment');
+const {
+  REJECT_REASONS, NOT_READY_REASONS, has: hasReason, sellerIdsOf,
+  rejectWholeParcel, takeOffRejected, settleRejectedLines,
+} = require('../utils/collectionReject');
 const platform = require('../config/platform');
 const { orderInScope, hubMayReceive, hubInchargeIds, canOverrideStatus } = require('../utils/scope');
 const {
@@ -930,9 +934,10 @@ router.post('/:id/scan', async (req, res) => {
     // gate, not just the screen — an order can also be verified by typing its code
     // into the scan box, which would otherwise skip the weighing entirely. More than
     // ordered is allowed (scale variance); less is recorded and the seller is told.
-    const { data: lines, error: linesErr } = await supabase
+    // A line the VCO refuses carries a reject_reason instead of a weight.
+    const { data: allLines, error: linesErr } = await supabase
       .from('order_items')
-      .select('id, name, qty, farmer_id')
+      .select('*')
       .eq('order_id', order.id);
     if (linesErr) {
       console.error(`Order ${order.id}: verify item lookup failed:`, linesErr.message);
@@ -940,7 +945,16 @@ router.post('/:id/scan', async (req, res) => {
     }
     const sentItems = Array.isArray(req.body.items) ? req.body.items : [];
     const sentById = new Map(sentItems.filter((it) => it && it.id).map((it) => [it.id, it]));
-    const unweighed = (lines || []).filter((l) => weighedQty(sentById.get(l.id)) === null);
+    const rejectCode = (l) => (sentById.get(l.id) || {}).reject_reason;
+    const rejected = (allLines || []).filter((l) => rejectCode(l));
+    if (rejected.some((l) => !hasReason(REJECT_REASONS, rejectCode(l)))) {
+      return res.status(400).json({
+        error: 'A valid reason is required for every rejected item.',
+        reasons: Object.keys(REJECT_REASONS),
+      });
+    }
+    const lines = (allLines || []).filter((l) => !rejectCode(l));
+    const unweighed = lines.filter((l) => weighedQty(sentById.get(l.id)) === null);
     if (unweighed.length) {
       return res.status(400).json({
         error: `Enter the verified quantity for every item before verifying (missing: ${unweighed
@@ -952,10 +966,29 @@ router.post('/:id/scan', async (req, res) => {
 
     // Every line at zero means nothing was collected, so nothing may travel: the agent
     // would take the full COD for an empty parcel. One short line stays allowed, and the
-    // seller is told. Rejecting at collection, with reasons, is tracked as VCO-03.
-    if ((lines || []).length && lines.every((l) => weighedQty(sentById.get(l.id)) === 0)) {
+    // seller is told.
+    if (lines.length && lines.every((l) => weighedQty(sentById.get(l.id)) === 0)) {
       return res.status(400).json({
-        error: 'Every item weighs zero, so this parcel cannot be verified. If nothing can be collected, ask the hub to cancel the order.',
+        error: 'Every item weighs zero, so this parcel cannot be verified. If nothing can be collected, reject the items with a reason.',
+      });
+    }
+
+    // Nothing left to travel: the parcel ends here.
+    if (rejected.length && !lines.length) {
+      let out;
+      try {
+        out = await rejectWholeParcel(order, rejected, rejectCode, req.user);
+      } catch (e) {
+        console.error(`Order ${order.id}: reject at collection failed:`, e.message);
+        return res.status(500).json({ error: 'Could not reject this parcel. Please try again.' });
+      }
+      if (out.conflict) return conflictResponse(res);
+      await storeProof(order, 'verify', req.body, req.user.id);
+      return res.json({
+        ok: true,
+        message: 'Parcel rejected. The order is cancelled.',
+        newStatus: 'Cancelled',
+        ...(out.refund ? { refund: { amount_paise: out.refund.amount_paise, to: out.refund.to } } : {}),
       });
     }
 
@@ -1025,7 +1058,22 @@ router.post('/:id/scan', async (req, res) => {
       Object.assign(extra, assignFields(assignLeg, r.agent, req.user.id));
     }
 
+    let taken = null;
+    if (rejected.length) {
+      taken = await takeOffRejected(order, rejected, rejectCode);
+      if (taken.error) {
+        console.error(`Order ${order.id}: taking off rejected items failed:`, taken.error);
+        return res.status(500).json({ error: 'Could not reject those items. Please try again.' });
+      }
+      Object.assign(extra, taken.updates);
+    }
+
     result = await advanceStage(order, `VCO ${req.user.fname}`, extra);
+
+    if (taken) {
+      if (result.error || result.conflict) await restoreLines(order, rejected);
+      else await settleRejectedLines(order, rejected, rejectCode, taken, req.user);
+    }
 
     if (!result.error && !result.conflict && assigned) {
       const self = assigned.id === req.user.id;
@@ -1044,7 +1092,7 @@ router.post('/:id/scan', async (req, res) => {
     // Per-line verification the VCO recorded (weighed qty, checked above). Only after
     // a real advance, so a stale-replay conflict never writes item data.
     if (!result.error && !result.conflict && sentItems.length) {
-      await applyItemVerification(order, lines || [], sentItems, req.user);
+      await applyItemVerification(order, lines, sentItems, req.user);
     }
     // The packing rating lands in the timeline so the seller and ops can read it.
     // Advisory: no notification, nothing changes because of it.
@@ -1211,6 +1259,86 @@ router.post('/:id/scan', async (req, res) => {
   if (result.error) return res.status(500).json({ error: result.error });
 
   res.json({ ok: true, message: `Order advanced to: ${result.newStatus}.`, newStatus: result.newStatus });
+});
+
+// ── POST /orders/:id/collection-failed  (VCO / senior admin) ─────────────────
+// Body: { reason, note?, from_stage?, lat?, lng? }. The VCO went to collect a Packed parcel
+// and came away with nothing. Records the visit, tells the seller, and leaves the order
+// Packed for the next one. From the second visit the pickup hub is told too, since a parcel
+// stuck at the farm needs someone to decide about it.
+router.post('/:id/collection-failed', async (req, res) => {
+  const u = req.user;
+  if (u.admin_role !== 'VCO' && !isSeniorAdmin(u.admin_role)) {
+    return res.status(403).json({ error: 'Only the VCO or senior admins can report a failed collection.' });
+  }
+  const order = await fetchActiveOrder(req.params.id, res);
+  if (!order) return;
+  if (await refuseOutOfScope(req, res, order)) return;
+
+  const { from_stage: fromStage, reason, note: rawNote } = req.body || {};
+  // May replay late from the offline queue, so 409 (dropped), never a retry.
+  if (order.status !== 'Packed' || (fromStage != null && fromStage !== order.stage)) {
+    return res.status(409).json({
+      error: `This order is now "${order.status}". Nothing was changed.`,
+      currentStatus: order.status,
+    });
+  }
+  if (!hasReason(NOT_READY_REASONS, reason)) {
+    return res.status(400).json({ error: 'A valid reason is required.', reasons: Object.keys(NOT_READY_REASONS) });
+  }
+  const note = typeof rawNote === 'string' ? rawNote.trim().slice(0, 200) : '';
+
+  const attempts = (order.collection_attempts || 0) + 1;
+  const now = new Date().toISOString();
+  // Guarded on the count too, so two taps are one visit.
+  const { data: updated, error } = await supabase
+    .from('orders')
+    .update({
+      collection_attempts: attempts,
+      last_collection_failure: reason,
+      last_collection_failure_at: now,
+      updated_at: now,
+    })
+    .eq('id', order.id)
+    .eq('status', 'Packed')
+    .eq('collection_attempts', order.collection_attempts || 0)
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`Order ${order.id}: collection-failed update failed:`, error.message);
+    return res.status(500).json({ error: 'Could not record the visit. Please try again.' });
+  }
+  if (!updated) return conflictResponse(res);
+
+  const why = `${NOT_READY_REASONS[reason]}${note ? `: ${note}` : ''}`;
+  const { error: histErr } = await supabase.from('order_history').insert({
+    order_id: order.id,
+    label: 'Not collected',
+    note: `Visit ${attempts} by VCO ${u.fname} — ${why}.`,
+  });
+  if (histErr) console.error(`Order ${order.id}: not-collected history failed:`, histErr.message);
+
+  const data = { order_id: order.id, code: order.code || null, reason };
+  const { data: lines, error: linesErr } = await supabase
+    .from('order_items').select('farmer_id').eq('order_id', order.id);
+  if (linesErr) console.error(`Order ${order.id}: not-collected seller lookup failed:`, linesErr.message);
+  await notifyMany(sellerIdsOf(order, lines || []), {
+    type: 'collection_failed',
+    title: 'We came to collect your order',
+    body: `${u.fname} could not collect order ${order.code} (${why}). Please keep it packed and ready for the next visit.`,
+    data,
+  });
+  if (attempts >= 2) {
+    const hub = await hubInchargeIds(supabase, order.pickup_hub_id);
+    await notifyMany(hub.filter((id) => id !== u.id), {
+      type: 'collection_failed',
+      title: `Parcel not collected after ${attempts} visits`,
+      body: `Order ${order.code}: ${why}. Call the seller, or cancel the order.`,
+      data,
+    });
+  }
+
+  res.json({ ok: true, message: 'Visit recorded.', attempts });
 });
 
 // ── POST /orders/:id/delivery-failed  (Delivery Agent / hub / admin) ──────────

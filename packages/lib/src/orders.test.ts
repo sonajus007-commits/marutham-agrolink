@@ -304,6 +304,9 @@ describe('seller rejection reasons', () => {
     );
     expect(sellerRejectKind(order({ cancel_reason: 'Declined by seller.' }))).toBe('declined');
     expect(
+      sellerRejectKind(order({ cancel_reason: 'Rejected at collection: Poor quality.' })),
+    ).toBe('collection');
+    expect(
       sellerRejectKind(
         order({
           cancel_reason: 'Auto-cancelled — the seller did not accept within the 2-hour window.',

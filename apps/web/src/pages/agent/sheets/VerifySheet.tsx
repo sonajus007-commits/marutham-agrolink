@@ -20,11 +20,12 @@ import { getCurrentPosition } from '../../../native/geolocation';
 import { AgentPicker } from '../AgentPicker';
 import { FieldContacts } from '../FieldContacts';
 import { defaultAgentId } from '../agentPick';
+import { VerifyLine, isLineDone, type LineCheck } from './VerifyLine';
+import { NotReadyForm } from './NotReadyForm';
 
-/** The verified quantity per line, keyed by order_items.id. Pre-filled with the
- *  ordered quantity so the VCO only overwrites a line the scale disagrees with;
- *  a box they clear is null and keeps Verify disabled until it has a number. */
-type Weighed = Record<string, number | null>;
+/** Per line, keyed by order_items.id. The box is pre-filled with the ordered quantity,
+ *  but each line still has to be ticked, retyped or rejected before Verify opens. */
+type Checks = Record<string, LineCheck>;
 /** One optional rating of how the seller packed the parcel — a suggestion only. */
 const PACKING: PackingQuality[] = ['good', 'fair', 'poor'];
 /** Up to this many collection photos (the server keeps the first 3). */
@@ -73,8 +74,8 @@ export function VerifySheet({
   const [deliveryHubId, setDeliveryHubId] = useState('');
   const [busy, setBusy] = useState(false);
   // Per-line verification (migration 059): the order's lines and the VCO's checks.
-  const [items, setItems] = useState<OrderItem[]>([]);
-  const [weighed, setWeighed] = useState<Weighed>({});
+  const [items, setItems] = useState<(OrderItem & { id: string })[]>([]);
+  const [checks, setChecks] = useState<Checks>({});
   // Optional packing rating (migration 066) and up to 3 collection photos (060).
   const [packing, setPacking] = useState<PackingQuality | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
@@ -94,7 +95,7 @@ export function VerifySheet({
     setSuggestedHubId(null);
     setDeliveryHubId('');
     setItems([]);
-    setWeighed({});
+    setChecks({});
     setPacking(null);
     setPhotos([]);
     setBusy(false); // the sheet stays mounted between orders — a finished verify
@@ -146,11 +147,14 @@ export function VerifySheet({
         // line whose weight differs.
         const lines = (ord.items || []).filter((it): it is OrderItem & { id: string } => !!it.id);
         setItems(lines);
-        setWeighed(
+        setChecks(
           Object.fromEntries(
             lines.map((it) => {
               const n = Number(it.qty);
-              return [it.id, Number.isFinite(n) ? n : null];
+              return [
+                it.id,
+                { qty: Number.isFinite(n) ? n : null, checked: false, reject: null } as LineCheck,
+              ];
             }),
           ),
         );
@@ -191,8 +195,8 @@ export function VerifySheet({
     // Every scan asserts the stage it saw, so without one there is nothing safe to
     // send. GET /orders/:id selects *, so this cannot happen in practice — but a
     // silent weaker request is worse than saying so.
-    if (unweighedCount > 0) {
-      toast(t('agent.verify.weighAll', 'Enter the verified quantity for every item.'), 'er');
+    if (openCount > 0) {
+      toast(t('agent.verify.checkAll', 'Weigh and tick every item, or reject it.'), 'er');
       return;
     }
     if (typeof stage !== 'number') {
@@ -207,10 +211,12 @@ export function VerifySheet({
       // Best-effort collection location; a declined permission never blocks verify.
       const coords = (await getCurrentPosition()) ?? undefined;
       // The weighed quantity of every line — the server refuses a verify without.
-      const itemChecks: VerifyItem[] = items.map((it) => ({
-        id: it.id as string,
-        verified_qty: weighed[it.id as string] ?? null,
-      }));
+      const itemChecks: VerifyItem[] = items.map((it) => {
+        const c = checks[it.id];
+        return c.reject
+          ? { id: it.id, reject_reason: c.reject }
+          : { id: it.id, verified_qty: c.qty };
+      });
       // Collection points are rural and often have no signal, so this is queueable.
       // The stage guard matters most here: replayed a stage late, this same body would
       // land on the pick-up branch and make the VCO the delivery agent, silently
@@ -230,8 +236,13 @@ export function VerifySheet({
       });
       /* Our own wording, not res.message: the server's is English prose composed
        * server-side ("Order advanced to: Picked Up."), so echoing it would put an
-       * English sentence in a Tamil toast. Nothing is lost — verify has one outcome. */
-      toast(t('agent.verify.done', 'Order verified.'), 'ok');
+       * English sentence in a Tamil toast. */
+      toast(
+        allRejected
+          ? t('agent.reject.done', 'Parcel rejected. The order is cancelled.')
+          : t('agent.verify.done', 'Order verified.'),
+        'ok',
+      );
       onChanged();
     } catch (e) {
       if (e instanceof OfflineQueuedError) {
@@ -247,7 +258,9 @@ export function VerifySheet({
     }
   }
 
-  const unweighedCount = items.filter((it) => weighed[it.id as string] == null).length;
+  const openCount = items.filter((it) => !isLineDone(checks[it.id])).length;
+  // Every line refused: nothing travels, so the order is cancelled instead of verified.
+  const allRejected = items.length > 0 && items.every((it) => checks[it.id]?.reject);
 
   const packingLabel = (q: PackingQuality) =>
     ({
@@ -282,64 +295,33 @@ export function VerifySheet({
             </div>
           </div>
 
-          {/* Per-line check, one compact row each: the item and its ordered quantity
-              beside a small box pre-filled with that quantity. Tapping the box
-              selects it, so typing a different weight overwrites it in one go. */}
+          <NotReadyForm
+            key={order.id}
+            orderId={order.id}
+            stage={order.stage}
+            attempts={order.collection_attempts || 0}
+            onDone={onChanged}
+          />
+
+          {/* Per-line check: the ordered quantity beside a small box pre-filled with it.
+              Tapping the box selects it, so a different weight overwrites it in one go. */}
           {items.length ? (
             <div className="a-card verify-items">
               <h3>⚖️ {t('agent.verify.itemsTitle', 'Check what you received')}</h3>
               <p style={{ margin: '2px 0 6px', fontSize: 12, color: 'var(--gray)' }}>
                 {t(
                   'agent.verify.itemsHelp',
-                  'Filled with the ordered quantity — change it only if the scale differs.',
+                  'Weigh each item. Tick it if the weight matches, or type the weight you got.',
                 )}
               </p>
-              {items.map((it) => {
-                const id = it.id as string;
-                const ordered = Number(it.qty) || 0;
-                const qty = weighed[id] ?? null;
-                const short = qty != null && qty < ordered;
-                const changed = qty != null && qty !== ordered;
-                return (
-                  <div className="verify-line" key={id}>
-                    <div className="verify-line__info">
-                      <div className="verify-line__name">{it.name}</div>
-                      <div className="verify-line__ordered">
-                        {t('agent.verify.ordered', 'Ordered')}: {it.qty} {it.unit || ''}
-                      </div>
-                    </div>
-                    <div className="verify-line__entry">
-                      <input
-                        id={`vq-${id}`}
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step="any"
-                        className={`verify-qty${changed ? ' verify-qty--changed' : ''}${
-                          qty == null ? ' verify-qty--empty' : ''
-                        }`}
-                        value={qty ?? ''}
-                        aria-label={`${t('agent.verify.received', 'Verified quantity')} · ${it.name}`}
-                        onFocus={(e) => e.currentTarget.select()}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          const n = Number(raw);
-                          setWeighed((prev) => ({
-                            ...prev,
-                            [id]: raw === '' || !Number.isFinite(n) ? null : Math.max(0, n),
-                          }));
-                        }}
-                      />
-                      {it.unit ? <span className="verify-line__unit">{it.unit}</span> : null}
-                    </div>
-                    {short ? (
-                      <div className="verify-line__short">
-                        ⚠️ {t('agent.verify.shortWarn', 'Less than ordered — the seller is told.')}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
+              {items.map((it) => (
+                <VerifyLine
+                  key={it.id}
+                  item={it}
+                  check={checks[it.id]}
+                  onChange={(next) => setChecks((prev) => ({ ...prev, [it.id]: next }))}
+                />
+              ))}
 
               {/* Packing rating — one optional, advisory row in the same card. */}
               <div className="verify-packing">
@@ -406,162 +388,168 @@ export function VerifySheet({
             </div>
           ) : null}
 
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--forest)', marginBottom: 8 }}>
-            {t('agent.verify.route', 'Delivery route')}
-          </div>
-          <div className="route-toggle" style={{ marginBottom: 14 }}>
-            <button
-              className={`route-btn ${route === 'direct' ? 'on' : ''}`}
-              onClick={() => setRoute('direct')}
-            >
-              🛵 {t('agent.route.direct', 'Direct Delivery')}
-              <br />
-              <span style={{ fontSize: 'var(--fs-2xs)', fontWeight: 400 }}>
-                {t('agent.route.directSub', 'to consumer')}
-              </span>
-            </button>
-            <button
-              className={`route-btn ${route === 'hub' ? 'on' : ''}`}
-              onClick={() => setRoute('hub')}
-            >
-              🏭 {t('agent.route.hub', 'Transit to Hub')}
-              <br />
-              <span style={{ fontSize: 'var(--fs-2xs)', fontWeight: 400 }}>
-                {t('agent.route.hubSub', 'via hub')}
-              </span>
-            </button>
-          </div>
+          {allRejected ? null : (
+            <>
+              <div
+                style={{ fontSize: 12, fontWeight: 700, color: 'var(--forest)', marginBottom: 8 }}
+              >
+                {t('agent.verify.route', 'Delivery route')}
+              </div>
+              <div className="route-toggle" style={{ marginBottom: 14 }}>
+                <button
+                  className={`route-btn ${route === 'direct' ? 'on' : ''}`}
+                  onClick={() => setRoute('direct')}
+                >
+                  🛵 {t('agent.route.direct', 'Direct Delivery')}
+                  <br />
+                  <span style={{ fontSize: 'var(--fs-2xs)', fontWeight: 400 }}>
+                    {t('agent.route.directSub', 'to consumer')}
+                  </span>
+                </button>
+                <button
+                  className={`route-btn ${route === 'hub' ? 'on' : ''}`}
+                  onClick={() => setRoute('hub')}
+                >
+                  🏭 {t('agent.route.hub', 'Transit to Hub')}
+                  <br />
+                  <span style={{ fontSize: 'var(--fs-2xs)', fontWeight: 400 }}>
+                    {t('agent.route.hubSub', 'via hub')}
+                  </span>
+                </button>
+              </div>
 
-          {/* A hub order: the VCO names who CARRIES it to the hub; the last-mile agent
+              {/* A hub order: the VCO names who CARRIES it to the hub; the last-mile agent
               is the Hub Incharge's call once it has arrived. */}
-          {route === 'hub' ? (
-            <>
-              {/* Destination hub — where the parcel transits to. Auto-suggested from
+              {route === 'hub' ? (
+                <>
+                  {/* Destination hub — where the parcel transits to. Auto-suggested from
                   the consumer's delivery area; the VCO can override. */}
-              <div
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: 'var(--forest)',
-                  margin: '6px 0 8px',
-                }}
-              >
-                {t('agent.verify.destHub', 'Destination hub')}
-              </div>
-              {deliveryHubs.length ? (
-                <select
-                  className="a-select"
-                  value={deliveryHubId}
-                  onChange={(e) => setDeliveryHubId(e.target.value)}
-                  aria-label={t('agent.verify.destHub', 'Destination hub')}
-                  style={{ marginBottom: 8 }}
-                >
-                  <option value="">— {t('agent.verify.pickHub', 'Select a hub')} —</option>
-                  {deliveryHubs.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.name}
-                      {h.taluk ? ` · ${h.taluk}` : ''}
-                      {h.id === suggestedHubId
-                        ? ` · ⭐ ${t('agent.verify.suggested', 'Suggested')}`
-                        : ''}
-                      {h.distance_m != null
-                        ? ` · ${t('agent.assign.km', { km: (h.distance_m / 1000).toFixed(1) })}`
-                        : ''}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: 'var(--warning-fg)',
-                    background: 'var(--warning-bg)',
-                    border: '1px solid var(--gold2)',
-                    borderRadius: 8,
-                    padding: '8px 10px',
-                    marginBottom: 8,
-                  }}
-                >
-                  {t(
-                    'agent.verify.noHubs',
-                    'No hub found for the delivery area. It will use the hub stamped at ordering.',
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: 'var(--forest)',
+                      margin: '6px 0 8px',
+                    }}
+                  >
+                    {t('agent.verify.destHub', 'Destination hub')}
+                  </div>
+                  {deliveryHubs.length ? (
+                    <select
+                      className="a-select"
+                      value={deliveryHubId}
+                      onChange={(e) => setDeliveryHubId(e.target.value)}
+                      aria-label={t('agent.verify.destHub', 'Destination hub')}
+                      style={{ marginBottom: 8 }}
+                    >
+                      <option value="">— {t('agent.verify.pickHub', 'Select a hub')} —</option>
+                      {deliveryHubs.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.name}
+                          {h.taluk ? ` · ${h.taluk}` : ''}
+                          {h.id === suggestedHubId
+                            ? ` · ⭐ ${t('agent.verify.suggested', 'Suggested')}`
+                            : ''}
+                          {h.distance_m != null
+                            ? ` · ${t('agent.assign.km', { km: (h.distance_m / 1000).toFixed(1) })}`
+                            : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: 'var(--warning-fg)',
+                        background: 'var(--warning-bg)',
+                        border: '1px solid var(--gold2)',
+                        borderRadius: 8,
+                        padding: '8px 10px',
+                        marginBottom: 8,
+                      }}
+                    >
+                      {t(
+                        'agent.verify.noHubs',
+                        'No hub found for the delivery area. It will use the hub stamped at ordering.',
+                      )}
+                    </div>
                   )}
-                </div>
-              )}
-              {/* Who carries it to the hub — they collect it here and hand it to the
+                  {/* Who carries it to the hub — they collect it here and hand it to the
                   Hub Incharge. The last-mile agent is still the hub's call. */}
-              <div
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: 'var(--forest)',
-                  margin: '6px 0 8px',
-                }}
-              >
-                {t('agent.verify.collectionAgent', 'Agent to carry it to the hub')}
-              </div>
-              <AgentPicker
-                agents={collect.all}
-                matchedIds={collect.matched}
-                radiusKm={radiusKm}
-                value={collectionAgentId}
-                onChange={setCollectionAgentId}
-                excludeId={me?.id}
-                selfOption={
-                  me?.id
-                    ? {
-                        id: me.id,
-                        label: `🏭 ${t('agent.verify.carryMyself', 'Take it to the hub myself')}`,
-                      }
-                    : undefined
-                }
-                ariaLabel={t('agent.verify.collectionAgent', 'Agent to carry it to the hub')}
-              />
-              <div
-                style={{
-                  fontSize: 11,
-                  color: 'var(--gray)',
-                  background: 'var(--surface-muted)',
-                  borderRadius: 8,
-                  padding: '10px 12px',
-                  margin: '10px 0 14px',
-                }}
-              >
-                {t(
-                  'agent.verify.hubAgentNote2',
-                  'The agent hands it to the Hub Incharge. The hub assigns the last-mile delivery agent when it arrives.',
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: 'var(--forest)',
-                  margin: '6px 0 8px',
-                }}
-              >
-                {t('agent.verify.deliveryAgent', 'Delivery agent')}
-              </div>
-              <AgentPicker
-                agents={direct.all}
-                matchedIds={direct.matched}
-                radiusKm={radiusKm}
-                value={agentId}
-                onChange={setAgentId}
-                excludeId={me?.id}
-                selfOption={
-                  iCanDeliver && me?.id
-                    ? {
-                        id: me.id,
-                        label: `🛵 ${t('agent.verify.deliverMyself', 'Deliver it myself')}`,
-                      }
-                    : undefined
-                }
-                ariaLabel={t('agent.verify.deliveryAgent', 'Delivery agent')}
-              />
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: 'var(--forest)',
+                      margin: '6px 0 8px',
+                    }}
+                  >
+                    {t('agent.verify.collectionAgent', 'Agent to carry it to the hub')}
+                  </div>
+                  <AgentPicker
+                    agents={collect.all}
+                    matchedIds={collect.matched}
+                    radiusKm={radiusKm}
+                    value={collectionAgentId}
+                    onChange={setCollectionAgentId}
+                    excludeId={me?.id}
+                    selfOption={
+                      me?.id
+                        ? {
+                            id: me.id,
+                            label: `🏭 ${t('agent.verify.carryMyself', 'Take it to the hub myself')}`,
+                          }
+                        : undefined
+                    }
+                    ariaLabel={t('agent.verify.collectionAgent', 'Agent to carry it to the hub')}
+                  />
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color: 'var(--gray)',
+                      background: 'var(--surface-muted)',
+                      borderRadius: 8,
+                      padding: '10px 12px',
+                      margin: '10px 0 14px',
+                    }}
+                  >
+                    {t(
+                      'agent.verify.hubAgentNote2',
+                      'The agent hands it to the Hub Incharge. The hub assigns the last-mile delivery agent when it arrives.',
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: 'var(--forest)',
+                      margin: '6px 0 8px',
+                    }}
+                  >
+                    {t('agent.verify.deliveryAgent', 'Delivery agent')}
+                  </div>
+                  <AgentPicker
+                    agents={direct.all}
+                    matchedIds={direct.matched}
+                    radiusKm={radiusKm}
+                    value={agentId}
+                    onChange={setAgentId}
+                    excludeId={me?.id}
+                    selfOption={
+                      iCanDeliver && me?.id
+                        ? {
+                            id: me.id,
+                            label: `🛵 ${t('agent.verify.deliverMyself', 'Deliver it myself')}`,
+                          }
+                        : undefined
+                    }
+                    ariaLabel={t('agent.verify.deliveryAgent', 'Delivery agent')}
+                  />
+                </>
+              )}
             </>
           )}
 
@@ -570,13 +558,21 @@ export function VerifySheet({
           <ActionBar
             sticky
             summary={
-              unweighedCount > 0 ? (
+              openCount > 0 ? (
                 <span className="verify-gate" role="status">
                   ⚖️{' '}
-                  {t('agent.verify.weighLeft', {
-                    count: unweighedCount,
-                    defaultValue: 'Enter the verified quantity for {{count}} more item(s).',
+                  {t('agent.verify.checkLeft', {
+                    count: openCount,
+                    defaultValue: 'Check {{count}} more item(s).',
                   })}
+                </span>
+              ) : allRejected ? (
+                <span className="verify-gate" role="status">
+                  ⚠{' '}
+                  {t(
+                    'agent.reject.warn',
+                    'This cancels the order. The customer and the seller are told.',
+                  )}
                 </span>
               ) : undefined
             }
@@ -591,16 +587,18 @@ export function VerifySheet({
                 fontSize: 14,
               }}
               onClick={confirm}
-              disabled={busy || unweighedCount > 0}
+              disabled={busy || openCount > 0}
             >
               {busy
                 ? `⏳ ${t('agent.verify.busy', 'Verifying…')}`
-                : /* the hub route names a carrier; the hub assigns the last mile */
-                  `✓ ${
-                    route === 'hub'
-                      ? t('agent.verify.ctaHub', 'Verify & Send to Hub')
-                      : t('agent.verify.cta', 'Verify & Assign')
-                  }`}
+                : allRejected
+                  ? `✕ ${t('agent.reject.ctaAll', 'Reject and cancel order')}`
+                  : /* the hub route names a carrier; the hub assigns the last mile */
+                    `✓ ${
+                      route === 'hub'
+                        ? t('agent.verify.ctaHub', 'Verify & Send to Hub')
+                        : t('agent.verify.cta', 'Verify & Assign')
+                    }`}
             </button>
           </ActionBar>
         </>

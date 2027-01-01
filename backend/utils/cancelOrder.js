@@ -120,9 +120,13 @@ async function settleRefund(parcel) {
  * @param {object} opts
  * @param {string} opts.reason        cancel_reason stored on the row + timeline note
  * @param {boolean} [opts.sellerFault] the seller caused it (decline / missed acceptance)
+ * @param {boolean} [opts.restock=true] put the goods back on sale
+ * @param {string} [opts.sellerId]     who sellerFault falls on, when not restocking
+ * @param {string} [opts.ifStatus]     only cancel a parcel still in this status; one that
+ *                                     moved first is left alone and not in `cancelled`
  * @returns {Promise<{cancelled: string[], refunds: object[]}>}
  */
-async function cancelOrders(parcels, { reason, sellerFault = false } = {}) {
+async function cancelOrders(parcels, { reason, sellerFault = false, restock = true, sellerId = null, ifStatus = null } = {}) {
   const now = new Date().toISOString();
   const cancelled = [];
   const refunds = [];
@@ -130,28 +134,32 @@ async function cancelOrders(parcels, { reason, sellerFault = false } = {}) {
   for (const parcel of parcels) {
     if (!parcel || parcel.cancelled) continue;
 
-    const { error: upErr } = await supabase
+    let write = supabase
       .from('orders')
       .update({ cancelled: true, cancel_reason: reason || null, cancelled_at: now, status: 'Cancelled', updated_at: now })
       .eq('id', parcel.id);
+    if (ifStatus) write = write.eq('status', ifStatus).eq('cancelled', false).select('id');
+    const { data: hit, error: upErr } = await write;
     if (upErr) {
       console.error(`cancelOrders: could not cancel ${parcel.id}: ${upErr.message}`);
+      if (ifStatus) throw new Error(upErr.message);
       continue;
     }
+    if (ifStatus && !(hit || []).length) continue;
 
     const { error: histErr } = await supabase
       .from('order_history')
       .insert({ order_id: parcel.id, label: 'Cancelled', note: reason || 'Cancelled.' });
     if (histErr) console.error(`cancelOrders: history entry failed for ${parcel.id}: ${histErr.message}`);
 
-    const sellerIds = await restockParcel(parcel.id);
+    const sellerIds = restock ? await restockParcel(parcel.id) : new Set();
     const refund = await settleRefund(parcel);
     if (refund) refunds.push({ order_id: parcel.id, ...refund });
 
     if (sellerFault) {
       // A child carries seller_id directly; an unsplit order's seller comes from its
       // (single-seller) lines, gathered during restock.
-      const seller = parcel.seller_id || [...sellerIds][0];
+      const seller = parcel.seller_id || sellerId || [...sellerIds][0];
       await bumpCancelled(seller);
     }
 

@@ -113,6 +113,15 @@ function OrderCard({
           ) : null}
         </div>
       ) : null}
+      {action === 'verify' && order.collection_attempts ? (
+        <div className="delv-card__assign delv-card__assign--none">
+          ⚠{' '}
+          {t('agent.notReady.visits', {
+            count: order.collection_attempts,
+            defaultValue: 'Not collected on {{count}} visit(s).',
+          })}
+        </div>
+      ) : null}
       <FieldContacts contacts={order.contacts} />
       {held ? (
         <HeldJobBar orderId={order.id} job={held} onChanged={() => onJobsChanged?.()} />

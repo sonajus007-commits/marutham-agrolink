@@ -14,6 +14,7 @@ import {
   payStatusKey,
   statusColor,
   statusKey,
+  isCollectionReject,
   type DeclinedOrderItem,
   type Order,
   type OrderHistoryEntry,
@@ -456,26 +457,14 @@ export function FarmerOrderSheet({
             )}
           </section>
 
-          {declined.length > 0 ? (
-            <section className="rounded-base border border-border-subtle bg-surface p-4">
-              <h3 className="mb-2 text-sm font-bold text-danger">
-                🚫 {t('farmer.orders.declinedItems', 'Declined by you')}
-              </h3>
-              <ul className="flex flex-col gap-2">
-                {declined.map((d) => (
-                  <li key={d.id} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="text-fg-muted line-through">
-                      {getProductEmoji(d.name)} {d.name}
-                    </span>
-                    <span className="text-2xs text-fg-muted">
-                      {Number(d.qty)} {d.unit || ''}
-                      {d.reason ? ` · ${d.reason}` : ''}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+          <RemovedLines
+            title={t('farmer.orders.declinedItems', 'Declined by you')}
+            rows={declined.filter((d) => !isCollectionReject(d.reason))}
+          />
+          <RemovedLines
+            title={t('farmer.orders.collectionRejected', 'Not accepted at collection')}
+            rows={declined.filter((d) => isCollectionReject(d.reason))}
+          />
 
           <section className="flex items-center justify-between rounded-base border border-border-subtle bg-surface-muted p-4">
             <span className="text-sm font-bold text-primary">💰 {t('farmer.orders.youEarn')}</span>
@@ -523,5 +512,28 @@ function InfoRow({ label, value }: { label: string; value: string }) {
       <span className="text-2xs uppercase tracking-wide text-fg-muted">{label}</span>
       <span className="text-sm font-semibold text-fg">{value}</span>
     </div>
+  );
+}
+
+/** Lines taken off this order, and why. */
+function RemovedLines({ title, rows }: { title: string; rows: DeclinedOrderItem[] }) {
+  if (!rows.length) return null;
+  return (
+    <section className="rounded-base border border-border-subtle bg-surface p-4">
+      <h3 className="mb-2 text-sm font-bold text-danger">🚫 {title}</h3>
+      <ul className="flex flex-col gap-2">
+        {rows.map((d) => (
+          <li key={d.id} className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-fg-muted line-through">
+              {getProductEmoji(d.name)} {d.name}
+            </span>
+            <span className="text-2xs text-fg-muted">
+              {Number(d.qty)} {d.unit || ''}
+              {d.reason ? ` · ${d.reason.replace(/^Rejected at collection:\s*/i, '')}` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
