@@ -23,6 +23,7 @@ const {
 const { rollupToParent } = require('../utils/orderRollup');
 const { resolveTalukHubId } = require('../utils/hubResolver');
 const { HUB_CHECK_COLUMNS } = require('../utils/hubArrival');
+const { vcoQueueTerms } = require('../utils/vcoArea');
 const { computeAcceptDeadline } = require('../utils/acceptWindow');
 const { declineWholeParcel } = require('../utils/declineOrder');
 const { distanceKm, deliveryCharge, addressPin, sameText } = require('../utils/deliveryFee');
@@ -822,21 +823,12 @@ router.get('/', async (req, res) => {
     const wantsParcels = LOGISTICS_ROLES.includes(role) || req.query.parts === '1' || route === 'hub';
 
     if (role === 'VCO') {
-      // The VCO's collection queue. Responsibility is HUB-based: every order whose
-      // pickup hub is the VCO's assigned hub (users.hub_id) — the hub the seller's
-      // goods enter through. The legacy village match is kept as a UNION so orders
-      // placed before hub attribution (no pickup_hub_id) and any VCO without a hub
-      // assigned still resolve. village_town is canonical; vco_city is the legacy
-      // fallback. The village value is quoted so a name with a comma can't break the
-      // .or() parse. utils/sellerCoverage predicts this rule before a seller is
-      // approved: change them together.
-      const vcoVillage = String(u.village_town || u.vco_city || '').replace(/"/g, '');
-      const terms = [`village.eq."${vcoVillage}"`];
-      if (u.hub_id) terms.push(`pickup_hub_id.eq.${u.hub_id}`);
-      // A delivery-capable VCO also works the last-mile orders assigned to them
-      // (agent_id), on top of their collection queue.
+      // The VCO's collection queue: their hub, their village and their service villages
+      // (utils/vcoArea, which alerts and seller coverage share). A delivery-capable VCO
+      // also works the last-mile orders assigned to them, on top.
+      const terms = vcoQueueTerms(u);
       if (u.can_deliver) terms.push(`agent_id.eq.${u.id}`);
-      query = terms.length > 1 ? query.or(terms.join(',')) : query.eq('village', vcoVillage);
+      query = terms.length ? query.or(terms.join(',')) : query.eq('agent_id', u.id);
 
     } else if (role === 'District Manager' || role === 'Hub Incharge' || role === 'Hub Manager') {
       // A hub also works the parcels bound for it, which can start in another district.

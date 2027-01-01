@@ -6,8 +6,8 @@
 //
 // Resolution:
 //   VCO          — role admin / admin_role VCO / active, in the order's district:
-//                  those whose service area covers the seller's village; else the
-//                  ones within dispatch.vcoAlertRadiusKm of the farm pin; else the
+//                  those whose village or service area is the seller's; else the ones
+//                  of the parcel's pickup hub; else the ones within dispatch.vcoAlertRadiusKm of the farm pin; else the
 //                  whole district, so an order is never left unseen (villageVcos).
 //   Hub Incharge — active, and named on the order's pickup_hub_id (the seller's taluk
 //                  hub, stamped at placement) or carrying it as their account's hub.
@@ -17,7 +17,7 @@
 
 const supabase = require('../db/supabase');
 const { notify, notifyMany } = require('./notifications');
-const { coversLocation } = require('./agentCoverage');
+const { coversPlace } = require('./vcoArea');
 const { distanceMeters, toCoord } = require('./geo');
 const platform = require('../config/platform');
 const { hubInchargeIds } = require('./scope');
@@ -45,20 +45,22 @@ async function farmPin(order) {
 
 /**
  * Which VCO(s) to alert, and how far each is from the farm (km, or null):
- *   1. VCOs whose service area covers the seller's village;
- *   2. else the VCOs within dispatch.vcoAlertRadiusKm of the farm pin (by their
+ *   1. VCOs who live in the seller's village or have it in their service area;
+ *   2. else the VCOs of the hub the parcel enters through;
+ *   3. else the VCOs within dispatch.vcoAlertRadiusKm of the farm pin (by their
  *      last known position — the live beacon, else today's check-in fix);
- *   3. else every active VCO in the district, so an order is never left unseen.
+ *   4. else every active VCO in the district, so an order is never left unseen.
  * Returns [{ id, km }].
  */
 async function villageVcos(order) {
   if (!order.district) return [];
   const { data, error } = await supabase
     .from('users')
-    .select('id, service_areas, service_villages, agent_lat, agent_lng')
+    .select('id, district, village_town, vco_city, hub_id, service_areas, service_villages, agent_lat, agent_lng')
     .eq('role', 'admin')
     .eq('admin_role', 'VCO')
     .eq('status', 'active')
+    .is('deleted_at', null)
     .ilike('district', order.district);
   if (error) {
     console.error('collectionNotify: VCO lookup failed:', error.message);
@@ -95,13 +97,13 @@ async function villageVcos(order) {
     return m === null ? null : Math.round(m / 100) / 10;
   };
 
-  const covering = vcos.filter((v) => {
-    const configured =
-      (Array.isArray(v.service_areas) && v.service_areas.length > 0) ||
-      (Array.isArray(v.service_villages) && v.service_villages.length > 0);
-    return configured && coversLocation(v, order.village, order.taluk).cv;
-  });
-  if (covering.length) return covering.map((v) => ({ id: v.id, km: kmOf(v.id) }));
+  const place = { village: order.village, district: order.district, taluk: order.taluk, hubId: order.pickup_hub_id };
+  const how = new Map(vcos.map((v) => [v.id, coversPlace(v, place)]));
+  const told = (ok) => vcos.filter((v) => ok(how.get(v.id))).map((v) => ({ id: v.id, km: kmOf(v.id) }));
+  const local = told((h) => h === 'village' || h === 'area');
+  if (local.length) return local;
+  const atHub = told((h) => h === 'hub');
+  if (atHub.length) return atHub;
 
   const radius = platform.dispatch.vcoAlertRadiusKm;
   const near = vcos

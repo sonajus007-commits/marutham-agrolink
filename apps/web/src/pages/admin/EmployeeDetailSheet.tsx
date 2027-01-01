@@ -6,6 +6,7 @@ import { fmtDate, fmtDateShort } from '@marutham/lib';
 import { useToast } from '../../components/Toast';
 import { AuditLogList } from './HistoryPanels';
 import { BAND_LABEL } from './employeeOptions';
+import { VcoSetupFields, areasFrom } from './VcoSetupFields';
 import { HoldingsDialog, holdingBlock, type HoldingBlock } from './HoldingsDialog';
 
 export const EMP_APPROVAL_TONE: Record<string, string> = {
@@ -129,6 +130,14 @@ function Body({
   const [showCreate, setShowCreate] = useState(false);
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
+  // A VCO's login also needs the hub and villages they work (the designation decides).
+  const isVCO = ['Field Associate', 'Collection Officer(VCO)', 'VCO'].includes(
+    String(emp.designation || ''),
+  );
+  const [vcoHub, setVcoHub] = useState({ id: '', taluk: '' });
+  const [vcoVillages, setVcoVillages] = useState<string[]>(
+    emp.village_town ? [String(emp.village_town)] : [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -205,6 +214,10 @@ function Body({
       toast(t('admin.emp.login.pwMismatch', 'Passwords do not match.'), 'er');
       return;
     }
+    if (isVCO && (!vcoHub.id || !vcoVillages.length)) {
+      toast(t('admin.vco.required', 'Choose a hub and add at least one village.'), 'er');
+      return;
+    }
     const str = (v: unknown) => (v ? String(v) : undefined);
     setBusy(true);
     try {
@@ -222,6 +235,9 @@ function Body({
         pincode: str(emp.pincode),
         aadhar: str(emp.aadhar),
         village_town: str(emp.village_town),
+        ...(isVCO
+          ? { hub_id: vcoHub.id, service_areas: areasFrom(vcoVillages, null, vcoHub.taluk) }
+          : {}),
       });
       toast(t('admin.emp.login.created', 'Login created: {{id}}', { id: res.login_id }), 'ok');
       setLoginId(res.login_id);
@@ -539,6 +555,19 @@ function Body({
             },
           )}
         </p>
+        {isVCO && showCreate ? (
+          <div className="mb-3">
+            <VcoSetupFields
+              state={emp.state ? String(emp.state) : undefined}
+              district={String(emp.district || '')}
+              homeTaluk={emp.taluk ? String(emp.taluk) : undefined}
+              hub={vcoHub.id}
+              villages={vcoVillages}
+              onHub={(id, taluk) => setVcoHub({ id, taluk })}
+              onVillages={setVcoVillages}
+            />
+          </div>
+        ) : null}
         <label className="mb-1 block text-2xs font-bold uppercase tracking-wide text-fg-muted">
           {t('admin.emp.login.pw', 'Initial password')}
         </label>

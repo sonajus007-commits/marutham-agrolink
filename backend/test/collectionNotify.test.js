@@ -66,3 +66,14 @@ test('nobody covers it and nobody is near → the whole district', async () => {
   const r = await notifyCollectionParties(ORDER, 'packed');
   assert.equal(r.vco, 2);
 });
+
+test('with no village match, only the VCO of the pickup hub is told (VCO-07)', async () => {
+  const d = db([
+    { id: 'hub', hub_id: 'h1' },
+    { id: 'near', agent_lat: 10.38, agent_lng: 78.82 },
+    { id: 'else', hub_id: 'h2' },
+  ]);
+  const { notifyCollectionParties } = load(d);
+  await notifyCollectionParties({ ...ORDER, pickup_hub_id: 'h1' }, 'packed');
+  assert.deepEqual(alerted(d).filter((n) => n.type === 'collection_ready').map((n) => n.user_id), ['hub']);
+});

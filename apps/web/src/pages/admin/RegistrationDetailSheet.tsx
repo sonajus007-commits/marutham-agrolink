@@ -299,7 +299,7 @@ function Coverage({ reg }: { reg: Registration }) {
           <Row
             key={v.id}
             label={t('admin.reg.coverageVco')}
-            value={t(v.via === 'village' ? 'admin.reg.viaVillage' : 'admin.reg.viaHub', {
+            value={t(`admin.reg.via.${v.via}`, {
               name: v.name,
             })}
           />

@@ -73,7 +73,6 @@ const PLACEHOLDER_CATALOGUE: Readonly<Record<string, { group: PlaceholderGroupId
     stock_on_hand: { group: 'inventory', icon: '📦' },
 
     // ── Field: VCO & Delivery Agent (FIELD_PLACEHOLDERS) ──
-    todays_schedule: { group: 'field', icon: '🗓️' },
     gps_route: { group: 'field', icon: '🗺️' },
     daily_earnings: { group: 'finance', icon: '💰' },
     distance_travelled: { group: 'logistics', icon: '📍' },

@@ -53,9 +53,9 @@ describe('coverage follows the VCO queue rule', () => {
     assert.equal(c.district_vcos, 1);
   });
 
-  test('a service area alone does not: it drives alerts, not the queue', async () => {
-    const c = await check(seller(), [vco({ service_villages: ['Aranthangi'] })]);
-    assert.equal(c.served, false);
+  test('a service village covers the seller, as it does in the queue', async () => {
+    const c = await check(seller(), [vco({ service_areas: [{ taluk: 'Aranthangi', villages: ['aranthangi'] }] })]);
+    assert.equal(c.vcos[0].via, 'area');
   });
 
   test('the same village name in another district does not', async () => {

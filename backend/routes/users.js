@@ -6,6 +6,7 @@ const notify = require('../utils/notify');
 const { validateStaffEmployment } = require('../utils/employeeValidation');
 const { geocodeAddress, geocodingEnabled } = require('../utils/geocode');
 const { holdingsOf, isEmpty, holdingBody, settleHoldings } = require('../utils/staffHoldings');
+const { flagVcoSetup, parseServiceAreas, parseVcoAreas, serviceVillages, vcoHubProblem } = require('../utils/vcoArea');
 
 // Address columns that, when an admin edits them, may need a fresh geocoded pin.
 const ADDRESS_KEYS = [
@@ -51,7 +52,7 @@ router.get('/', requirePermission('user_management', 'view'), async (req, res) =
   try {
     let q = supabase
       .from('users')
-      .select('id,login_id,fname,lname,phone,role,admin_role,gender,district,state,village_town,country,hub_id,can_deliver,status,agent_vehicle,subscription_expires_at,subscription_plan,created_at')
+      .select('id,login_id,fname,lname,phone,role,admin_role,gender,district,state,village_town,country,hub_id,service_areas,service_villages,can_deliver,status,agent_vehicle,subscription_expires_at,subscription_plan,created_at')
       .is('deleted_at', null)          // removed staff are not in the user list
       .order('created_at', { ascending: false });
 
@@ -66,7 +67,7 @@ router.get('/', requirePermission('user_management', 'view'), async (req, res) =
 
     const { data, error } = await q;
     if (error) return res.status(500).json({ error: error.message });
-    res.json({ users: data || [] });
+    res.json({ users: await flagVcoSetup(supabase, data || []) });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -460,10 +461,11 @@ router.get('/:id', requirePermission('user_management', 'view'), async (req, res
   }
   const { data, error } = await supabase
     .from('users')
-    .select('id,login_id,fname,lname,phone,country_code,alt_phone,email,role,admin_role,seller_type,gender,status,approval_status,district,state,country,village_town,city,taluk,pincode,street1,street2,house_no,landmark,hub_id,can_deliver,bank_name,bank_account,ifsc,gst_number,business_name,business_type,aadhar,emp_id,employment_type,agent_vehicle,subscription_expires_at,subscription_plan,subscription_amount,created_at,updated_at')
+    .select('id,login_id,fname,lname,phone,country_code,alt_phone,email,role,admin_role,seller_type,gender,status,approval_status,district,state,country,village_town,city,taluk,pincode,street1,street2,house_no,landmark,hub_id,service_areas,service_villages,can_deliver,bank_name,bank_account,ifsc,gst_number,business_name,business_type,aadhar,emp_id,employment_type,agent_vehicle,subscription_expires_at,subscription_plan,subscription_amount,created_at,updated_at')
     .eq('id', req.params.id)
     .single();
   if (error) return res.status(404).json({ error: 'User not found.' });
+  await flagVcoSetup(supabase, [data]);
   res.json({ user: data });
 });
 
@@ -520,6 +522,33 @@ router.patch('/:id', requirePermission('user_management', 'edit'), async (req, r
       }
       if (!hub) return res.status(400).json({ error: 'That hub does not exist.' });
       updates.hub_id = req.body.hub_id;
+    }
+  }
+
+  if (req.body.service_areas !== undefined) {
+    const r = parseServiceAreas(req.body.service_areas);
+    if (r.error) return res.status(400).json({ error: r.error });
+    updates.service_areas = r.areas;
+  }
+
+  // A VCO's hub and villages can be changed but not taken away (VCO-07). Only a change is
+  // checked, so an account that is not set up yet can still have its phone number fixed.
+  if (updates.hub_id !== undefined || updates.service_areas !== undefined) {
+    const { data: cur, error: curErr } = await supabase
+      .from('users').select('admin_role, district, hub_id, service_areas, service_villages').eq('id', req.params.id).maybeSingle();
+    if (curErr) return res.status(500).json({ error: 'Could not verify this account before updating it. Please try again.' });
+    if (cur && cur.admin_role === 'VCO') {
+      if (updates.hub_id !== undefined && updates.hub_id !== (cur.hub_id || null)) {
+        const problem = await vcoHubProblem(supabase, updates.hub_id, updates.district || cur.district);
+        if (problem) return res.status(problem.status).json({ error: problem.error });
+      }
+      if (updates.service_areas !== undefined
+        && (serviceVillages(cur).length || serviceVillages({ service_areas: updates.service_areas }).length)) {
+        const r = parseVcoAreas(updates.service_areas);
+        if (r.error) return res.status(400).json({ error: r.error });
+        // The list on screen held the old flat villages too; they live on in the new one.
+        updates.service_villages = [];
+      }
     }
   }
 

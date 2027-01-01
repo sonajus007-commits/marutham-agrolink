@@ -1,7 +1,7 @@
 /* User shape — mirrors backend safeUser() (users row minus password_hash).
  * Only the commonly-used fields are typed; the index signature keeps the rest
  * accessible without fighting the compiler during the migration. */
-import type { AuditEntry } from '@marutham/lib';
+import type { FieldContact, AuditEntry } from '@marutham/lib';
 
 export type UserRole = 'consumer' | 'farmer' | 'admin';
 
@@ -59,6 +59,9 @@ export interface User {
   /** VCO who also serves as a nearby Delivery Agent — an additive capability that
    *  unions the Delivery Agent permissions without changing their role. */
   can_deliver?: boolean;
+  /** VCO only, on the admin user endpoints: what is still needed before orders and alerts
+   *  can be addressed to them. */
+  setup_missing?: ('hub' | 'area')[];
   status: 'active' | 'suspended' | 'blocked';
   approval_status?: string | null;
   fname?: string | null;
@@ -138,6 +141,9 @@ export interface CreateStaffBody {
   aadhar?: string;
   /** Required only for VCO / Delivery Agent (decides which orders they handle). */
   village_town?: string;
+  /** Required for a VCO: an active taluk hub, and at least one village. */
+  hub_id?: string;
+  service_areas?: ServiceArea[];
 }
 
 export interface CreateStaffResponse {
@@ -543,7 +549,33 @@ export interface SubscriptionPayResponse {
 
 /* GET /dashboard/field — the VCO / Delivery Agent dashboard in the /agent console.
  * MONEY: already in rupees (`cod_amount`, `farmer_payments_amount`). */
+/** One seller to visit, with every parcel waiting there. */
+export interface CollectionStop {
+  village: string | null;
+  name: string | null;
+  contact: FieldContact | null;
+  items: number;
+  ready: number;
+  orders: {
+    id: string;
+    code: string;
+    status: string;
+    created_at: string;
+    attempts: number;
+    last_failure: string | null;
+  }[];
+}
+export interface CollectionSchedule {
+  /** Parcels packed and waiting. */
+  ready: number;
+  /** Parcels accepted but still being packed. */
+  coming: number;
+  stops: CollectionStop[];
+}
+
 export interface FieldDashboardResponse {
+  /** VCO only; null when it could not be read. */
+  schedule?: CollectionSchedule | null;
   role: string;
   /** A VCO flagged can_deliver — the field dashboard adds a delivery tile group. */
   can_deliver?: boolean;
@@ -805,7 +837,7 @@ export type RegistrationStatus =
 /** Who will collect from a seller, by the same rule as the VCO's queue. */
 export interface SellerCoverage {
   served: boolean;
-  vcos: { id: string; name: string; via: 'village' | 'hub' }[];
+  vcos: { id: string; name: string; via: 'village' | 'area' | 'hub' }[];
   hub: { id: string; name: string } | null;
   district_vcos: number;
 }

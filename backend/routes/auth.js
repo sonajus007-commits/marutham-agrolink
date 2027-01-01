@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const supabase = require('../db/supabase');
 const { requireAuth } = require('../middleware/auth');
 const { isFieldStaff, checkIn, checkOut } = require('../utils/duty');
+const { parseServiceAreas, parseVcoAreas, vcoHubProblem } = require('../utils/vcoArea');
 const { permissionPayload, roleIdForAdminRole } = require('../middleware/permissions');
 const {
   loginLimiter,
@@ -784,7 +785,7 @@ router.post('/create-staff', requireAuth, async (req, res) => {
   }
 
   const { fname, lname, phone, password, district, state, gender, village_town,
-          taluk, city, pincode, aadhar, agent_vehicle, emp_id } = req.body;
+          taluk, city, pincode, aadhar, agent_vehicle, emp_id, hub_id, service_areas } = req.body;
   if (!fname || !phone || !password) {
     return res.status(400).json({ error: 'fname, phone, and password are required.' });
   }
@@ -837,6 +838,17 @@ router.post('/create-staff', requireAuth, async (req, res) => {
   ];
   if (!allowed.includes(admin_role)) {
     return res.status(403).json({ error: `Your role (${req.user.admin_role}) cannot create ${admin_role} accounts.` });
+  }
+
+  // Without a hub and villages, nothing is addressed to a VCO and every alert in the
+  // district goes to all of them (VCO-07).
+  let vcoSetup = {};
+  if (admin_role === 'VCO') {
+    const hubProblem = await vcoHubProblem(supabase, hub_id, district);
+    if (hubProblem) return res.status(hubProblem.status).json({ error: hubProblem.error });
+    const r = parseVcoAreas(service_areas);
+    if (r.error) return res.status(400).json({ error: r.error });
+    vcoSetup = { hub_id, service_areas: r.areas };
   }
 
   // One login per employee: an Employee ID may back only a single staff account.
@@ -902,6 +914,7 @@ router.post('/create-staff', requireAuth, async (req, res) => {
     // Keep both fields in sync: village_town is the canonical address field (editable
     // everywhere); vco_city is what the VCO order query historically reads.
     ...(village_town ? { village_town, vco_city: village_town } : {}),
+    ...vcoSetup,
   };
 
   const { data: created, error } = await supabase
@@ -957,6 +970,9 @@ router.patch('/me', requireAuth, async (req, res) => {
   // scope. Everyone else's address remains their own to edit.
   const STAFF_MANAGED = new Set(['district', 'state', 'taluk', 'village_town', 'city']);
 
+  // A VCO's service villages put parcels on their list, so they are set the same way.
+  if (req.user.admin_role === 'VCO') ['service_areas', 'service_villages'].forEach((k) => STAFF_MANAGED.add(k));
+
   const updates = {};
   for (const key of ALLOWED) {
     if (req.user.role === 'admin' && STAFF_MANAGED.has(key)) continue;
@@ -990,20 +1006,9 @@ router.patch('/me', requireAuth, async (req, res) => {
   // Delivery Agent coverage — [{ taluk, villages: [] }]. Validate the shape (a bad
   // jsonb would be stored verbatim and break the reader), normalise, and bound it.
   if (updates.service_areas !== undefined) {
-    const raw = updates.service_areas;
-    if (!Array.isArray(raw) || raw.length > 50) {
-      return res.status(400).json({ error: 'Coverage must be a list of up to 50 taluks.' });
-    }
-    const areas = [];
-    for (const a of raw) {
-      const taluk = a && typeof a.taluk === 'string' ? a.taluk.trim() : '';
-      if (!taluk) return res.status(400).json({ error: 'Each covered area needs a taluk.' });
-      const villages = Array.isArray(a.villages)
-        ? [...new Set(a.villages.map((v) => String(v).trim()).filter(Boolean))].slice(0, 200)
-        : [];
-      areas.push({ taluk, villages });
-    }
-    updates.service_areas = areas;
+    const r = parseServiceAreas(updates.service_areas);
+    if (r.error) return res.status(400).json({ error: r.error });
+    updates.service_areas = r.areas;
   }
 
   // The "Ready" switch of app builds before AGT-07. It is now the same thing as checking

@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { can } = require('../middleware/permissions');
 const { expenseSummary } = require('../utils/expenses');
 const platformConfig = require('../config/platform');
+const { collectionSchedule } = require('../utils/collectionSchedule');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -945,7 +946,7 @@ function buildTrend(active, mode) {
 // agent console (apps/web → /app/agent) can render the right layout.
 // ═══════════════════════════════════════════════════════════════════════════════
 const FIELD_PLACEHOLDERS = {
-  VCO: ['todays_schedule', 'gps_route', 'daily_earnings'],
+  VCO: ['gps_route', 'daily_earnings'],
   'Delivery Agent': ['distance_travelled', 'daily_earnings', 'fuel_allowance'],
 };
 
@@ -1047,8 +1048,17 @@ router.get('/field', async (req, res) => {
     };
   }
 
+  // null, not an empty list, when it cannot be read: "nothing to collect" would be a lie.
+  let schedule = null;
+  try {
+    schedule = await collectionSchedule(supabase, u);
+  } catch (e) {
+    console.error('Collection schedule failed:', e.message);
+  }
+
   return res.json({
     role: 'VCO',
+    schedule,
     can_deliver: !!u.can_deliver,
     scope: { level: 'village', name: village || 'Unassigned' },
     generated_at: new Date().toISOString(),

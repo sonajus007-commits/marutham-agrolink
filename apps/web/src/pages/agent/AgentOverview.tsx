@@ -3,6 +3,7 @@ import type { AgentStats } from '@marutham/lib';
 import type { FieldDashboardResponse } from '@marutham/api-client';
 import { StatsRow } from './StatsRow';
 import { FieldDashboard } from './FieldDashboard';
+import { TodaySchedule } from './TodaySchedule';
 
 /* Overview page — the field worker's at-a-glance dashboard: who they are, the
  * headline counts, and the tile-based field dashboard. No order actions live
@@ -16,6 +17,7 @@ export function AgentOverview({
   field,
   onNavigate,
   onLogVisit,
+  onVerify,
 }: {
   name: string;
   sub: string;
@@ -27,6 +29,7 @@ export function AgentOverview({
   onNavigate: (tab: 'work' | 'done') => void;
   /** VCO only — open the farmer-visit logger. Absent for a delivery agent. */
   onLogVisit?: () => void;
+  onVerify: (orderId: string) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -42,6 +45,10 @@ export function AgentOverview({
       </div>
 
       <StatsRow stats={stats} isVCO={isVCO} onNavigate={onNavigate} />
+
+      {isVCO && field.data ? (
+        <TodaySchedule schedule={field.data.schedule} onVerify={onVerify} />
+      ) : null}
 
       <FieldDashboard data={field.data} onRefresh={field.reload} onNavigate={onNavigate} />
 

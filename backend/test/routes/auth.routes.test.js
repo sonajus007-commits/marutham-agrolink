@@ -360,6 +360,7 @@ describe('POST /auth/create-staff — designation → login role', () => {
         }],
       },
       'users:select': { data: [] },            // no dup emp_id, phone free
+      'hubs:select': { data: [{ id: 'h1', hub_type: 'taluk', district: 'Pudukkottai', is_active: true }] },
       'users:insert': { data: [{ id: 'u-new', login_id: 'MATNPDK0007', admin_role: 'VCO' }] },
     });
   }
@@ -368,6 +369,7 @@ describe('POST /auth/create-staff — designation → login role', () => {
     fname: 'Field', lname: 'Worker', phone: '9100000123', password: 'secret123',
     gender: 'Male', state: 'Tamil Nadu', district: 'Pudukkottai', taluk: 'Alangudi',
     pincode: '622001', aadhar: '123412341234', village_town: 'Alangudi', emp_id: 'MATNPDK0007',
+    hub_id: 'h1', service_areas: [{ taluk: 'Alangudi', villages: ['Alangudi'] }],
   });
 
   let app, mute;
@@ -531,6 +533,7 @@ describe('POST /auth/create-staff — forces initial password reset', () => {
     const supa = fakeSupabase({
       'employees:select': { data: [{ emp_id: 'MATNPDK0007', designation: 'Field Associate', employment_type: 'Permanent', status: 'active', approval_status: 'approved' }] },
       'users:select': { data: [] },
+      'hubs:select': { data: [{ id: 'h1', hub_type: 'taluk', district: 'Pudukkottai', is_active: true }] },
       'users:insert': { data: [{ id: 'u-new', login_id: 'MATNPDK0007' }] },
     });
     app = await mountRoute('auth', { supabase: supa, user: HEAD_OFFICE });
@@ -538,6 +541,7 @@ describe('POST /auth/create-staff — forces initial password reset', () => {
       fname: 'Field', lname: 'Worker', phone: '9100000123', password: 'secret123',
       gender: 'Male', state: 'Tamil Nadu', district: 'Pudukkottai', taluk: 'Alangudi',
       pincode: '622001', aadhar: '123412341234', village_town: 'Alangudi', emp_id: 'MATNPDK0007',
+    hub_id: 'h1', service_areas: [{ taluk: 'Alangudi', villages: ['Alangudi'] }],
     });
 
     assert.equal(res.status, 201, res.text);

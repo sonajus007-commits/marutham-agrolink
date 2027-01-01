@@ -17,6 +17,7 @@ import {
   type AccountStatus,
   type Hub,
   type LoginHistoryEntry,
+  type ServiceArea,
   type User,
   type UserAuditEntry,
   type UserStatusHistoryEntry,
@@ -27,6 +28,7 @@ import { useToast } from '../../components/Toast';
 import { AddressFields } from '../../components/AddressFields';
 import { AuditLogList, LoginHistoryList } from './HistoryPanels';
 import { canSeeAudit } from './adminNav';
+import { VcoSetupFields, areasFrom, villagesOf } from './VcoSetupFields';
 import { HoldingsDialog, holdingBlock, type HoldingBlock } from './HoldingsDialog';
 
 /** Account-status → semantic colour. Distinct from order statusColor. */
@@ -140,6 +142,10 @@ function Body({
   const [reason, setReason] = useState('');
   const [formErr, setFormErr] = useState<string | null>(null);
 
+  const savedVillages = villagesOf(
+    user.service_areas as ServiceArea[] | null,
+    user.service_villages as string[] | null,
+  );
   // Editable draft — seeded from the user each time edit opens (startEdit).
   const [draft, setDraft] = useState(() => ({
     fname: String(user.fname || ''),
@@ -149,6 +155,8 @@ function Body({
     alt_phone: String(user.alt_phone || ''),
     addr: userToAddr(user),
     hub_id: String(user.hub_id || ''),
+    hub_taluk: '',
+    villages: savedVillages,
     can_deliver: !!user.can_deliver,
   }));
 
@@ -170,6 +178,8 @@ function Body({
       alt_phone: String(user.alt_phone || ''),
       addr: userToAddr(user),
       hub_id: String(user.hub_id || ''),
+      hub_taluk: '',
+      villages: savedVillages,
       can_deliver: !!user.can_deliver,
     });
     setFormErr(null);
@@ -203,7 +213,22 @@ function Body({
       };
       // Hub assignment is only meaningful for the hub roles; can_deliver only for VCO.
       if (isHubRole) patch.hub_id = draft.hub_id || null;
-      if (isVCO) patch.can_deliver = draft.can_deliver;
+      if (isVCO) {
+        patch.can_deliver = draft.can_deliver;
+        // Only what was changed: an unfinished setup must not block other edits.
+        if (draft.villages.join('|') !== savedVillages.join('|')) {
+          if (!draft.hub_taluk) {
+            setFormErr(t('admin.vco.required', 'Choose a hub and add at least one village.'));
+            setBusy(false);
+            return;
+          }
+          patch.service_areas = areasFrom(
+            draft.villages,
+            user.service_areas as ServiceArea[] | null,
+            draft.hub_taluk,
+          );
+        }
+      }
 
       await api.adminUpdateUser(user.id, patch);
       toast(t('admin.users.saved', 'Saved.'), 'ok');
@@ -394,13 +419,42 @@ function Body({
       </Section>
 
       {/* Hub assignment / office address for the hub roles. */}
-      {isHubRole ? (
+      {isVCO && user.setup_missing?.length ? (
+        <p
+          className="rounded-base bg-warning-bg p-3 text-sm font-semibold text-warning-fg"
+          role="status"
+        >
+          ⚠{' '}
+          {t(
+            'admin.vco.incomplete',
+            'Setup is not finished: choose a hub and add their villages, or orders and alerts cannot be addressed to this VCO.',
+          )}
+        </p>
+      ) : null}
+      {isVCO && editing ? (
+        <Section title={`🏭 ${t('admin.vco.title', 'Where this VCO works')}`}>
+          <VcoSetupFields
+            state={draft.addr.state || (user.state ? String(user.state) : undefined)}
+            district={draft.addr.district || String(user.district || '')}
+            hub={draft.hub_id}
+            villages={draft.villages}
+            onHub={(hub_id, hub_taluk) => setDraft((d) => ({ ...d, hub_id, hub_taluk }))}
+            onVillages={(villages) => setDraft((d) => ({ ...d, villages }))}
+          />
+        </Section>
+      ) : isHubRole ? (
         <HubField
           user={user}
           editing={editing}
           value={draft.hub_id}
           onChange={(hub_id) => setDraft({ ...draft, hub_id })}
         />
+      ) : null}
+
+      {isVCO && !editing ? (
+        <Section title={`🌾 ${t('admin.vco.villages', 'Villages they collect from')}`}>
+          <p className="text-sm text-fg">{savedVillages.join(', ') || '—'}</p>
+        </Section>
       ) : null}
 
       {isVCO && editing ? (

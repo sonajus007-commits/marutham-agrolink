@@ -320,6 +320,7 @@ function AgentPageInner() {
                 field={field}
                 onNavigate={setTab}
                 onLogVisit={isVCO ? () => setVisitOpen(true) : undefined}
+                onVerify={(id) => setSheet({ kind: 'verify', orderId: id })}
               />
             ) : tab === 'work' ? (
               <AgentTracking

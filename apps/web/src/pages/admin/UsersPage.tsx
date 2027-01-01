@@ -58,16 +58,23 @@ export function UsersPage() {
     scoped.forEach((u) => {
       counts[kindOf(u)] = (counts[kindOf(u)] || 0) + 1;
     });
+    const unready = scoped.filter((u) => u.setup_missing?.length).length;
     return [
       { value: 'all', label: `${t('admin.users.all')} (${scoped.length})` },
       { value: 'consumer', label: `${t('admin.users.consumers')} (${counts.consumer})` },
       { value: 'farmer', label: `${t('admin.users.farmers')} (${counts.farmer})` },
       { value: 'admin', label: `${t('admin.users.staff')} (${counts.admin})` },
+      ...(unready
+        ? [{ value: 'setup', label: `⚠ ${t('admin.vco.chip', 'VCO setup needed')} (${unready})` }]
+        : []),
     ];
   }, [scoped, t]);
 
   const rows = useMemo(
-    () => (kind === 'all' ? scoped : scoped.filter((u) => kindOf(u) === kind)),
+    () =>
+      kind === 'all'
+        ? scoped
+        : scoped.filter((u) => (kind === 'setup' ? u.setup_missing?.length : kindOf(u) === kind)),
     [scoped, kind],
   );
 
