@@ -324,28 +324,28 @@ describe('HUB-03 + HMG-01 · hub check-in', () => {
   test('an Incharge cannot book in a parcel for another hub', async () => {
     const db = orderDb(inbound({ delivery_hub_id: 'hub-other' }));
     app = await mountRoute('delivery', { supabase: db, user: INCHARGE });
-    const res = await app.post('/o1/scan', {});
+    const res = await app.post('/o1/scan', { hub_check: { items: 1, condition: 'good' } });
     assert.equal(res.status, 403);
   });
 
   test('the destination Incharge can, even when the parcel started in another district', async () => {
     const db = orderDb(inbound({ district: 'Madurai' }));
     app = await mountRoute('delivery', { supabase: db, user: INCHARGE });
-    const res = await app.post('/o1/scan', {});
+    const res = await app.post('/o1/scan', { hub_check: { items: 1, condition: 'good' } });
     assert.equal(res.status, 200, res.text);
   });
 
   test('a Hub Manager can book in a parcel for the hub they run', async () => {
     const db = orderDb(inbound(), { 'hubs:select': { data: [{ id: 'hub-chennai' }] } });
     app = await mountRoute('delivery', { supabase: db, user: HUB_MGR });
-    const res = await app.post('/o1/scan', {});
+    const res = await app.post('/o1/scan', { hub_check: { items: 1, condition: 'good' } });
     assert.equal(res.status, 200, res.text);
   });
 
   test('a Hub Manager cannot book in a parcel for a hub they do not run', async () => {
     const db = orderDb(inbound(), { 'hubs:select': { data: [{ id: 'hub-other' }] } });
     app = await mountRoute('delivery', { supabase: db, user: HUB_MGR });
-    const res = await app.post('/o1/scan', {});
+    const res = await app.post('/o1/scan', { hub_check: { items: 1, condition: 'good' } });
     assert.equal(res.status, 403);
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sheet, Input, Select, Button, FIELD_LABEL_CLASS } from '@marutham/ui';
-import { api, type Hub, type HubIncharge, type HubStaff } from '@marutham/api-client';
+import { ConfirmDialog, Sheet, Input, Select, Button, FIELD_LABEL_CLASS } from '@marutham/ui';
+import { api, ApiError, type Hub, type HubIncharge, type HubStaff } from '@marutham/api-client';
 import { addressDetailRows, type SavedAddress } from '@marutham/lib';
 import { useToast } from '../../components/Toast';
 import { AddressFields } from '../../components/AddressFields';
@@ -41,6 +41,8 @@ export function HubDetailSheet({
   const [inchargeId, setInchargeId] = useState('');
   const [incharges, setIncharges] = useState<HubIncharge[]>([]);
   const [saving, setSaving] = useState(false);
+  /** Codes of parcels this hub still has, when switching it off was stopped for them. */
+  const [parcels, setParcels] = useState<string[] | null>(null);
 
   useEffect(() => {
     if (!open || !hub) return;
@@ -84,13 +86,14 @@ export function HubDetailSheet({
 
   if (!hub) return null;
 
-  async function save() {
+  async function save(force = false) {
     setSaving(true);
     try {
       const a = addr;
       await api.updateHub(hub!.id, {
         name: name.trim(),
         is_active: isActive,
+        ...(force ? { force } : {}),
         lat: typeof a.lat === 'number' ? a.lat : null,
         lng: typeof a.lng === 'number' ? a.lng : null,
         house_no: a.house_no?.trim() || null,
@@ -105,9 +108,16 @@ export function HubDetailSheet({
         ...(hub!.hub_type === 'taluk' ? { hub_incharge_id: inchargeId || null } : {}),
       });
       toast(t('admin.hubs.saved', 'Hub updated.'), 'ok');
+      setParcels(null);
       onChanged();
       onClose();
     } catch (e) {
+      const p =
+        e instanceof ApiError ? (e.payload as { reason?: string; parcels?: string[] }) : null;
+      if (p?.reason === 'hub_has_parcels') {
+        setParcels(p.parcels || []);
+        return;
+      }
       toast(e instanceof Error ? e.message : t('admin.hubs.saveFailed', 'Save failed'), 'er');
     } finally {
       setSaving(false);
@@ -212,7 +222,7 @@ export function HubDetailSheet({
 
         {editable ? (
           <div className="flex gap-2">
-            <Button onClick={save} disabled={saving || !name.trim()}>
+            <Button onClick={() => void save()} disabled={saving || !name.trim()}>
               {saving ? t('admin.hubs.saving', 'Saving…') : t('admin.hubs.save', 'Save hub')}
             </Button>
             <Button variant="ghost" onClick={onClose}>
@@ -221,6 +231,25 @@ export function HubDetailSheet({
           </div>
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={!!parcels}
+        title={t('admin.hubs.offTitle', 'This hub still has parcels')}
+        subtitle={hub.name}
+        onClose={() => setParcels(null)}
+        onConfirm={() => void save(true)}
+        confirmLabel={t('admin.hubs.offAnyway', 'Switch off anyway')}
+        cancelLabel={t('common.cancel', 'Cancel')}
+        busy={saving}
+      >
+        <p>
+          {t(
+            'admin.hubs.offBody',
+            'New orders will stop, but its staff must still finish these parcels:',
+          )}
+        </p>
+        <p className="mt-2 break-words text-2xs text-fg-muted">{(parcels || []).join(', ')}</p>
+      </ConfirmDialog>
     </Sheet>
   );
 }

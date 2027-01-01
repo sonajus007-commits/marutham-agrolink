@@ -26,6 +26,7 @@ async function resolveTalukHubId(supabase, { state, district, taluk } = {}) {
     .eq('district', district)
     .eq('taluk', taluk)
     .eq('hub_type', 'taluk')
+    .eq('is_active', true) // a switched-off hub takes no new orders (HUB-11)
     .order('created_at', { ascending: true })
     .limit(1);
 

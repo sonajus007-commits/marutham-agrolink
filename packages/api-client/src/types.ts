@@ -215,7 +215,7 @@ export interface EligibleAgent {
   /** Is the agent's home hub the same as this leg's hub (seller's pickup hub on a
    *  collection leg, the delivery hub on a last-mile leg)? Ranked first. */
   same_hub?: boolean;
-  /** Did the agent mark themselves "ready for delivery" TODAY (IST)? */
+  /** Is the agent on duty now: checked in today (IST) and not checked out? */
   ready_today?: boolean;
   /** Does the agent's coverage include the order's delivery village / taluk? */
   covers_village?: boolean;
@@ -314,7 +314,13 @@ export interface HubAddress {
 }
 
 /** Editable fields on a hub (PATCH /api/hubs/:id). */
+/** The state of a parcel when the hub took it in (migration 075). */
+export type HubCondition = 'good' | 'damaged' | 'spoiled';
+
 export interface HubUpdate extends HubAddress {
+  /** Switch the hub off although parcels are on the way or inside (ApiError 409
+   *  'hub_has_parcels'). */
+  force?: boolean;
   name?: string;
   is_active?: boolean;
   lat?: number | null;

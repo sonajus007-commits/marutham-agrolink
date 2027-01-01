@@ -22,6 +22,7 @@ import type {
   HubStaffResponse,
   CreateHubPayload,
   Hub,
+  HubCondition,
   HubUpdate,
   MyHubResponse,
   PlaceOrderPayload,
@@ -257,7 +258,8 @@ export interface DeliveryFailedResponse {
 /** One stored field proof photo (migration 060). `image` is a JPEG data URI. */
 export interface OrderProof {
   id: string;
-  kind: 'delivery' | 'verify';
+  /** 'hub' is the hub's arrival photo, sent to staff only. */
+  kind: 'delivery' | 'verify' | 'hub';
   image: string;
   lat?: number | null;
   lng?: number | null;
@@ -430,6 +432,25 @@ export const api = {
       '/orders/' + idOrCode + '/scan',
       scanBody({ route: routeHint, coords, fromStage }),
     );
+  },
+  /** Hub check-in: In Transit → At Hub, with the arrival check. The server wants a photo
+   *  when the count is off or the condition is not good. */
+  checkInAtHub(
+    id: string,
+    fromStage: number | undefined,
+    check: {
+      items: number;
+      condition: HubCondition;
+      note?: string;
+      photo?: string;
+      coords?: { lat: number; lng: number };
+    },
+  ): Promise<ScanResponse> {
+    const { items, condition, note, photo, coords } = check;
+    return apiFetch<ScanResponse>('POST', '/orders/' + id + '/scan', {
+      ...scanBody({ proofPhoto: photo, coords, fromStage }),
+      hub_check: { items, condition, note },
+    });
   },
   /** VCO verify: sets route + assigns collection agent (same /scan endpoint).
    *  `coords` is the VCO's location at verification (stored as verified_lat/lng).

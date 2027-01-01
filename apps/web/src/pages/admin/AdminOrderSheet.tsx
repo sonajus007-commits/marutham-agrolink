@@ -31,6 +31,7 @@ import {
 } from '@marutham/lib';
 import { useToast } from '../../components/Toast';
 import { useAuth } from '../../auth/AuthContext';
+import { ProofGallery } from '../consumer/ProofGallery';
 
 /**
  * Admin order detail. Unlike the seller sheet this shows the FULL order — buyer
@@ -265,6 +266,36 @@ function Body({ data, onChanged }: { data: OrderDetail; onChanged: () => void })
         />
         <Row label={t('admin.orders.total')} value={fmtMoney(charges.total)} strong />
       </Section>
+
+      {o.hub_received_at ? (
+        <Section title={`🏭 ${t('admin.hubCheck.section', 'Arrival at hub')}`}>
+          <Row
+            label={t('admin.hubCheck.received', 'Received')}
+            value={fmtDate(o.hub_received_at, i18n.language)}
+          />
+          <Row
+            label={t('admin.hubCheck.items', 'Items that arrived')}
+            value={`${o.hub_items_received} / ${o.hub_items_expected}`}
+          />
+          <Row
+            label={t('admin.hubCheck.condition', 'Condition')}
+            value={t(`admin.hubCheck.${o.hub_condition}`, o.hub_condition || '—')}
+          />
+          {o.hub_note ? <p className="pt-1.5 text-2xs text-fg-muted">{o.hub_note}</p> : null}
+          {o.hub_lat != null && o.hub_lng != null ? (
+            <a
+              className="text-2xs font-semibold text-primary"
+              href={`https://www.google.com/maps/search/?api=1&query=${o.hub_lat},${o.hub_lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              📍 {t('consumer.proof.viewLocation', 'View location')}
+            </a>
+          ) : null}
+        </Section>
+      ) : null}
+
+      <ProofGallery orderId={o.id} staff />
 
       {history.length ? (
         <Section title={`📍 ${t('admin.orders.timeline')}`}>

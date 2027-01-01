@@ -54,7 +54,7 @@ test('no clock before the parcel is ready, or for a job someone gave themselves'
 test('arriving at the hub starts the clock for an agent who accepted early', async () => {
   const d = db(order({ route: 'hub', status: 'In Transit', stage: 5 }));
   app = await mountRoute('delivery', { supabase: d, user: HEAD });
-  const res = await app.post('/o1/scan', {});
+  const res = await app.post('/o1/scan', { hub_check: { items: 1, condition: 'good' }, proof_photo: 'data:image/jpeg;base64,AA' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const upd = d.callsTo('orders', 'update')[0].payload;
   assert.equal(upd.status, 'At Hub');

@@ -57,7 +57,7 @@ async function coverageFor(db, sellers) {
     inChunks(taluks, (chunk) => db
       .from('hubs')
       .select('id, name, state, district, taluk')
-      .eq('hub_type', 'taluk').in('taluk', chunk)
+      .eq('hub_type', 'taluk').eq('is_active', true).in('taluk', chunk)
       .order('created_at', { ascending: true }).order('id')),
   ]);
   if (staff.error) throw new Error(`VCO lookup failed: ${staff.error.message}`);

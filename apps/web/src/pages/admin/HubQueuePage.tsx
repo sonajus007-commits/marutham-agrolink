@@ -14,12 +14,13 @@ import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { useAdminGeo } from './AdminGeoContext';
 import { AdminGeoFilter } from './AdminGeoFilter';
+import { HubCheckInModal } from './HubCheckInModal';
 import { FactoryDuo, TruckDuo } from '../../components/icons';
 
 /* Hub Incharge queue — the last section the legacy console still owned.
  *
- * A hub-routed order meets the hub twice. It ARRIVES: the Incharge accepts it
- * into the hub (In Transit → At Hub), a custody event only hub staff may do. Then
+ * A hub-routed order meets the hub twice. It ARRIVES: the Incharge checks it and accepts
+ * it into the hub (In Transit → At Hub), a custody event only hub staff may do. Then
  * it is HANDED OVER, which is deliberately two acts by two people — the Incharge
  * NAMES the last-mile agent (POST /assign, no status change) and that agent scans
  * their own pickup (At Hub → Picked Up) out in the agent app. So the second button
@@ -33,12 +34,11 @@ import { FactoryDuo, TruckDuo } from '../../components/icons';
 export function HubQueuePage() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const toast = useToast();
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [checkingIn, setCheckingIn] = useState<Order | null>(null);
   const [dispatching, setDispatching] = useState<Order | null>(null);
 
   const load = useCallback(async () => {
@@ -64,21 +64,6 @@ export function HubQueuePage() {
   // Either end counts: a hub works parcels bound for it from another district too.
   const scoped = orders.filter((o) => inGeoScope(o.district) || inGeoScope(o.delivery_district));
   const { arriving, ready } = groupHubQueue(scoped);
-
-  /** Accepting a parcel into the hub is a scan; its STATUS (In Transit) is what
-   *  gives it meaning server-side, and the server refuses it for non-hub staff. */
-  async function checkIn(order: Order) {
-    setBusyId(order.id);
-    try {
-      const res = await api.scanOrder(order.id);
-      toast(res.message || t('admin.hub.checkedIn'), 'ok');
-      await load();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : t('admin.hub.actionFailed'), 'er');
-    } finally {
-      setBusyId(null);
-    }
-  }
 
   return (
     <>
@@ -127,8 +112,8 @@ export function HubQueuePage() {
                   tone="arriving"
                   toneLabel={t('admin.hub.awaitingCheckin')}
                   action={
-                    <Button block disabled={busyId === o.id} onClick={() => void checkIn(o)}>
-                      {busyId === o.id ? '…' : `✓ ${t('admin.hub.markArrived')}`}
+                    <Button block onClick={() => setCheckingIn(o)}>
+                      ✓ {t('admin.hub.markArrived')}
                     </Button>
                   }
                 />
@@ -160,6 +145,15 @@ export function HubQueuePage() {
           </Section>
         </div>
       )}
+
+      <HubCheckInModal
+        order={checkingIn}
+        onClose={() => setCheckingIn(null)}
+        onDone={() => {
+          setCheckingIn(null);
+          void load();
+        }}
+      />
 
       <DispatchModal
         order={dispatching}

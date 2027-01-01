@@ -142,6 +142,14 @@ export interface Order {
    *  reason code. */
   collection_attempts?: number | null;
   last_collection_failure?: string | null;
+  /** The hub's arrival check (migration 075). Staff only, on GET /orders/:id. */
+  hub_received_at?: string | null;
+  hub_items_received?: number | null;
+  hub_items_expected?: number | null;
+  hub_condition?: string | null;
+  hub_note?: string | null;
+  hub_lat?: number | null;
+  hub_lng?: number | null;
   /**
    * Existing return for this order, or null. Not a column — GET /orders/:id
    * derives it from the returns table, so it is absent on the list endpoint.

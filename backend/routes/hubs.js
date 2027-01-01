@@ -365,6 +365,36 @@ router.patch('/:id', requirePermission('hub_management', 'edit'), async (req, re
     updates.is_active = !!req.body.is_active;
   }
 
+  // Switching a hub off stops new parcels. Ones already on their way or inside still need
+  // its staff, so say so first; `force` goes ahead (a fire, a flood).
+  if (updates.is_active === false && req.body.force !== true) {
+    const { data: cur, error: curErr } = await supabase
+      .from('hubs').select('is_active').eq('id', req.params.id).maybeSingle();
+    if (curErr) {
+      console.error('PATCH /hubs active check failed:', curErr.message);
+      return res.status(500).json({ error: 'Could not load the hub.' });
+    }
+    if (!cur) return res.status(404).json({ error: 'Hub not found.' });
+    if (cur.is_active !== false) {
+      const { data: live, error: liveErr } = await supabase
+        .from('orders').select('code')
+        .eq('delivery_hub_id', req.params.id).eq('route', 'hub').eq('cancelled', false)
+        .in('status', ['VCO Verified', 'In Transit', 'At Hub'])
+        .order('created_at', { ascending: true }).limit(100);
+      if (liveErr) {
+        console.error('PATCH /hubs open parcel check failed:', liveErr.message);
+        return res.status(500).json({ error: 'Could not check this hub for parcels. Please try again.' });
+      }
+      if (live && live.length) {
+        return res.status(409).json({
+          error: `This hub still has ${live.length} parcel(s) on the way or inside.`,
+          reason: 'hub_has_parcels',
+          parcels: live.map((o) => o.code),
+        });
+      }
+    }
+  }
+
   // Coordinates: null clears; a present value must be in range (a bad number would
   // be a Postgres 500, not a clean 400).
   for (const [key, min, max] of [

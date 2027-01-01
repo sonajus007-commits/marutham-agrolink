@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '@marutham/ui';
 import { api, type OrderProof } from '@marutham/api-client';
 import { fmtDate } from '@marutham/lib';
+import '../../components/photos.css';
 
 /**
  * Consumer-facing delivery-proof viewer (closes Phase 2). The field photos the VCO
@@ -16,7 +17,14 @@ import { fmtDate } from '@marutham/lib';
  * so it can be dropped in unconditionally. Only the heavy image data URIs are pulled
  * here, on demand, never on the order list.
  */
-export function ProofGallery({ orderId }: { orderId: string }) {
+export function ProofGallery({
+  orderId,
+  staff = false,
+}: {
+  orderId: string;
+  /** The admin order sheet: staff wording, and its own card around the photos. */
+  staff?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const [proofs, setProofs] = useState<OrderProof[]>([]);
   const [zoom, setZoom] = useState<OrderProof | null>(null);
@@ -41,14 +49,25 @@ export function ProofGallery({ orderId }: { orderId: string }) {
   const kindLabel = (kind: OrderProof['kind']) =>
     kind === 'verify'
       ? t('consumer.proof.collected', 'Collected from farm')
-      : t('consumer.proof.delivered', 'Delivered to you');
+      : kind === 'hub'
+        ? t('admin.hubCheck.photoTag', 'Arrived at hub')
+        : staff
+          ? t('admin.orders.delivered')
+          : t('consumer.proof.delivered', 'Delivered to you');
 
   return (
-    <div className="ord-card">
-      <h3 style={{ margin: '0 0 4px' }}>📷 {t('consumer.proof.title', 'Delivery photos')}</h3>
-      <p className="proof-sub">
-        {t('consumer.proof.sub', 'Photos taken by our team as your order moved to you.')}
-      </p>
+    <div className={staff ? 'rounded-base border border-border-subtle bg-surface p-4' : 'ord-card'}>
+      <h3
+        className={staff ? 'mb-2 text-sm font-bold text-primary' : undefined}
+        style={staff ? undefined : { margin: '0 0 4px' }}
+      >
+        📷 {t('consumer.proof.title', 'Delivery photos')}
+      </h3>
+      {staff ? null : (
+        <p className="proof-sub">
+          {t('consumer.proof.sub', 'Photos taken by our team as your order moved to you.')}
+        </p>
+      )}
       <div className="proof-grid">
         {proofs.map((p) => (
           <button

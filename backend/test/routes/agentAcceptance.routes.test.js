@@ -100,7 +100,7 @@ test('the named agent scanning the pickup accepts the job', async () => {
 test('hub receipt records who handed the parcel over', async () => {
   const d = db(order({ stage: 5, status: 'In Transit', route: 'hub', collection_agent_name: 'Ravi K' }));
   app = await mountRoute('delivery', { supabase: d, user: HUB });
-  const res = await app.post('/o1/scan', {});
+  const res = await app.post('/o1/scan', { hub_check: { items: 1, condition: 'good' } });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const notes = d.callsTo('order_history', 'insert').map((c) => c.payload.note);
   assert.ok(notes.some((n) => /Ravi K handed the parcel to Hub Ramesh/.test(n)), notes.join(' | '));

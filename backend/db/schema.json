@@ -1045,6 +1045,34 @@
           "notNull": true,
           "default": "0"
         },
+        "hub_condition": {
+          "type": "text",
+          "notNull": false
+        },
+        "hub_items_expected": {
+          "type": "integer",
+          "notNull": false
+        },
+        "hub_items_received": {
+          "type": "integer",
+          "notNull": false
+        },
+        "hub_lat": {
+          "type": "double precision",
+          "notNull": false
+        },
+        "hub_lng": {
+          "type": "double precision",
+          "notNull": false
+        },
+        "hub_note": {
+          "type": "text",
+          "notNull": false
+        },
+        "hub_received_at": {
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
         "id": {
           "type": "uuid",
           "notNull": true,

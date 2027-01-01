@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cameraAvailable, capturePhoto } from '../native/camera';
 import { downscaleDataUrl, fileToDataUri } from '../lib/photo';
+import './photos.css';
 
 /* One optional proof photo for a field action — a delivery hand-off shot or a VCO's
  * photo of the received goods. Downscaled to the shared small-JPEG size (lib/photo)

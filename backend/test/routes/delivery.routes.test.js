@@ -387,10 +387,11 @@ function atHub(extra = {}) {
 test('the Hub Incharge accepts an In Transit order into the hub', async () => {
   const db = fakeSupabase({
     'orders:select': { data: [inTransit()] },
+    'order_items:select': { data: [{ id: 'i1' }] },
     'orders:update': { data: { id: 'o1', status: 'At Hub' } },
   });
   app = await mountRoute('delivery', { supabase: db, user: HUB });
-  const res = await app.post('/o1/scan', {});
+  const res = await app.post('/o1/scan', { hub_check: { items: 1, condition: 'good' } });
 
   assert.equal(res.status, 200);
   assert.equal(db.callsTo('orders', 'update')[0].payload.status, 'At Hub');

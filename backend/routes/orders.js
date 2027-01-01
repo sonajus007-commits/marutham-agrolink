@@ -22,6 +22,7 @@ const {
 } = require('../utils/orderSplit');
 const { rollupToParent } = require('../utils/orderRollup');
 const { resolveTalukHubId } = require('../utils/hubResolver');
+const { HUB_CHECK_COLUMNS } = require('../utils/hubArrival');
 const { computeAcceptDeadline } = require('../utils/acceptWindow');
 const { declineWholeParcel } = require('../utils/declineOrder');
 const { distanceKm, deliveryCharge, addressPin, sameText } = require('../utils/deliveryFee');
@@ -1134,6 +1135,7 @@ router.get('/:id', async (req, res) => {
   }
   if (req.user.role !== 'consumer' && !(await allowOrder(req, res, order))) return;
   const sellerView = req.user.role === 'farmer';
+  if (req.user.role !== 'admin') HUB_CHECK_COLUMNS.forEach((c) => delete order[c]);
 
   // Consumer contact + address (for delivery display and for falling back when
   // the order didn't capture a delivery_address, e.g. pre-migration orders).

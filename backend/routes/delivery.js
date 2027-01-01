@@ -32,6 +32,7 @@ const {
   rejectWholeParcel, takeOffRejected, settleRejectedLines,
 } = require('../utils/collectionReject');
 const { onDutyIds } = require('../utils/duty');
+const { expectedItems, readHubCheck, alertArrivalProblem } = require('../utils/hubArrival');
 const platform = require('../config/platform');
 const { orderInScope, hubMayReceive, hubInchargeIds, canOverrideStatus } = require('../utils/scope');
 const {
@@ -881,6 +882,21 @@ async function loadAssignableAgent(agentId, order, leg, assigner) {
   return { agent, onDuty, serves: agentServesOrder(agent, order, district) };
 }
 
+// Where the parcel is going, for the hub suggestion: the consumer address (its own
+// district and taluk win over the order's), plus the pin for the distance sort.
+function deliveryPlace(order) {
+  const da = order.delivery_address || {};
+  const lat = order.delivered_lat ?? da.lat;
+  const lng = order.delivered_lng ?? da.lng;
+  return {
+    state: (da.state || '').trim() || null,
+    district: (da.district || '').trim() || order.district || null,
+    taluk: (da.taluk || '').trim() || null,
+    lat: typeof lat === 'number' ? lat : null,
+    lng: typeof lng === 'number' ? lng : null,
+  };
+}
+
 router.post('/:id/scan', async (req, res) => {
   const u = req.user;
 
@@ -1042,22 +1058,32 @@ router.post('/:id/scan', async (req, res) => {
     // (candidates + suggestion from GET /orders/:id/delivery-hubs). Absent/empty
     // leaves whatever was stamped at placement (from the consumer's taluk). A present
     // value must be a real hub — a bad id would be a Postgres FK 500, not a 400.
-    if (
-      req.body.delivery_hub_id !== undefined &&
-      req.body.delivery_hub_id !== null &&
-      req.body.delivery_hub_id !== ''
-    ) {
+    // Either one may have been switched off since (HUB-11). The weighing must not be lost
+    // to that, so the parcel goes to the next best hub and the VCO is told.
+    const effectiveRoute = route || order.route || 'direct';
+    const pickedHubId = req.body.delivery_hub_id || null;
+    const destHubId = pickedHubId || (effectiveRoute === 'hub' ? order.delivery_hub_id : null);
+    let hubSwap = null;
+    if (destHubId) {
       const { data: destHub, error: destErr } = await supabase
         .from('hubs')
-        .select('id')
-        .eq('id', req.body.delivery_hub_id)
+        .select('id, name, is_active')
+        .eq('id', destHubId)
         .maybeSingle();
       if (destErr) {
         console.error('verify delivery_hub_id lookup failed:', destErr.message);
         return res.status(500).json({ error: 'Could not verify the destination hub.' });
       }
-      if (!destHub) return res.status(400).json({ error: 'That destination hub does not exist.' });
-      extra.delivery_hub_id = req.body.delivery_hub_id;
+      if (!destHub && pickedHubId) return res.status(400).json({ error: 'That destination hub does not exist.' });
+      if (pickedHubId) extra.delivery_hub_id = pickedHubId;
+      if (destHub && destHub.is_active === false) {
+        const { suggested_hub_id, hubs } = await suggestDeliveryHubs(supabase, deliveryPlace(order));
+        const next = hubs.find((h) => h.id === suggested_hub_id);
+        extra.delivery_hub_id = next ? next.id : null;
+        hubSwap = next
+          ? `${destHub.name} is switched off, so this parcel now goes to ${next.name}.`
+          : `${destHub.name} is switched off and the district has no other hub, so this parcel has no destination hub.`;
+      }
     }
 
     // The agent the VCO names — accept/decline (utils/agentAssignment). DIRECT: the
@@ -1066,7 +1092,6 @@ router.post('/:id/scan', async (req, res) => {
     // can_deliver VCO (direct), or the verifying VCO themselves (accepted at once).
     // The agent must SERVE the order's region; out-of-region is a senior-admin call
     // via POST /assign, not here.
-    const effectiveRoute = route || order.route || 'direct';
     const assignLeg = effectiveRoute === 'hub' ? 'collection' : 'agent';
     const pickedId = assignLeg === 'collection' ? collection_agent_id : agent_id;
     let assigned = null;
@@ -1098,6 +1123,19 @@ router.post('/:id/scan', async (req, res) => {
     }
 
     result = await advanceStage(order, `VCO ${req.user.fname}`, extra);
+
+    if (hubSwap && !result.error && !result.conflict) {
+      const { error: swapErr } = await supabase.from('order_history').insert({
+        order_id: order.id, label: 'Hub changed', note: hubSwap,
+      });
+      if (swapErr) console.error(`Order ${order.id}: hub-changed history failed:`, swapErr.message);
+      await notify(req.user.id, {
+        type: 'hub_changed',
+        title: 'Destination hub changed',
+        body: `Order ${order.code}: ${hubSwap}`,
+        data: { order_id: order.id, code: order.code },
+      });
+    }
 
     if (offDuty && !result.error && !result.conflict) {
       const { error: offErr } = await supabase.from('order_history').insert({
@@ -1203,7 +1241,23 @@ router.post('/:id/scan', async (req, res) => {
       return res.status(403).json({ error: 'Only the Hub Incharge or senior admins can receive orders at the hub.' });
     }
     if (await refuseOtherHub(req, res, order)) return;
-    result = await advanceStage(order, `Hub ${req.user.fname}`);
+    // What arrived, and in what state (HUB-04). After this the hub answers for it.
+    const { data: hubLines, error: hubLinesErr } = await supabase
+      .from('order_items').select('id, verified_qty').eq('order_id', order.id);
+    if (hubLinesErr) {
+      console.error(`Order ${order.id}: hub check item lookup failed:`, hubLinesErr.message);
+      return res.status(500).json({ error: 'Could not load the items in this order. Please try again.' });
+    }
+    const check = readHubCheck(req.body, expectedItems(hubLines), {
+      coords: coords.coords,
+      hasPhoto: hasUsableProof(req.body),
+    });
+    if (check.error) return res.status(400).json({ error: check.error, reason: check.reason });
+    result = await advanceStage(order, `Hub ${req.user.fname}`, check.fields);
+    if (!result.error && !result.conflict) {
+      await storeProof(order, 'hub', req.body, req.user.id);
+      if (check.problem) await alertArrivalProblem(supabase, order, check.fields, req.user);
+    }
     // The custody handover, on the record: who brought it in, who received it.
     if (!result.error && !result.conflict && order.collection_agent_name) {
       const { error: hoErr } = await supabase.from('order_history').insert({
@@ -1537,6 +1591,8 @@ router.get('/:id/proofs', async (req, res) => {
     .from('order_proofs')
     .select('id, kind, image, lat, lng, created_at')
     .eq('order_id', order.id)
+    // The hub's own arrival photo is a staff record, not part of the buyer's delivery.
+    .in('kind', u.role === 'consumer' ? ['verify', 'delivery'] : ['verify', 'delivery', 'hub'])
     .order('created_at', { ascending: false });
   if (error) {
     console.error(`Order ${order.id}: proofs lookup failed:`, error.message);
@@ -2216,22 +2272,19 @@ router.get('/:id/delivery-hubs', async (req, res) => {
     .single();
   if (oe || !order) return res.status(404).json({ error: 'Order not found.' });
 
-  // Resolve the delivery location from the consumer address (its own district/taluk
-  // win over the order's), and the pin for the distance sort.
-  const da = order.delivery_address || {};
-  const lat = order.delivered_lat ?? (typeof da.lat === 'number' ? da.lat : null);
-  const lng = order.delivered_lng ?? (typeof da.lng === 'number' ? da.lng : null);
-  const { suggested_hub_id, hubs } = await suggestDeliveryHubs(supabase, {
-    state: (da.state || '').trim() || null,
-    district: (da.district || '').trim() || order.district || null,
-    taluk: (da.taluk || '').trim() || null,
-    lat: typeof lat === 'number' ? lat : null,
-    lng: typeof lng === 'number' ? lng : null,
-  });
+  const { suggested_hub_id, hubs } = await suggestDeliveryHubs(supabase, deliveryPlace(order));
 
   // Keep whatever the order already carries as the current pick (stamped at
   // placement from the consumer taluk); the suggestion is the default when unset.
-  res.json({ current_hub_id: order.delivery_hub_id || null, suggested_hub_id, hubs });
+  // One switched off since then is no longer a pick.
+  let current = order.delivery_hub_id || null;
+  if (current && !hubs.some((h) => h.id === current)) {
+    const { data: cur, error: curErr } = await supabase
+      .from('hubs').select('is_active').eq('id', current).maybeSingle();
+    if (curErr) console.error(`Order ${order.id}: current hub lookup failed:`, curErr.message);
+    else if (cur && cur.is_active === false) current = null;
+  }
+  res.json({ current_hub_id: current, suggested_hub_id, hubs });
 });
 
 // Pickup-origin fallback for the map: the tracking line should start where the

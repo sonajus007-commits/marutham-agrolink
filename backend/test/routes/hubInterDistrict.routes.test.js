@@ -168,7 +168,8 @@ describe('HUB-02 · the queue is the hub\'s, not the district\'s', () => {
   });
 
   test('the Incharge named on the hub can check a parcel in, though their account names another', async () => {
-    const { res } = await act({ ...INCHARGE, hub_id: 'hub-main' }, parcel({ status: 'In Transit', stage: 5 }), '/o1/scan', {}, [{ id: 'hub-chennai' }]);
+    const { res } = await act({ ...INCHARGE, hub_id: 'hub-main' }, parcel({ status: 'In Transit', stage: 5 }), '/o1/scan',
+      { hub_check: { items: 1, condition: 'good' }, proof_photo: 'data:image/jpeg;base64,AA' }, [{ id: 'hub-chennai' }]);
     assert.equal(res.status, 200, res.text);
   });
 
